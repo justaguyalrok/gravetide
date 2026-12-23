@@ -51,7 +51,7 @@
 
     return screen('veil', h('div.pane.sheet', { style: { '--w': 260 } },
       h('h2', 'Settings'),
-      h('div.set', slider('music', 'Music'), slider('sound', 'Effects'), flag('shake', 'Screen shake'), flag('numbers', 'Damage numbers'), full),
+      h('div.set', slider('music', 'Music'), slider('sound', 'Effects'), flag('shake', 'Screen shake'), flag('flashes', 'Bright flashes'), flag('numbers', 'Damage numbers'), full),
       note,
       GT.save.persistent ? null : h('p.note', 'This browser is not letting the game save, so changes last until you close the page.'),
       h('div.foot', item('Back', act.back, { 'data-first': true }))));

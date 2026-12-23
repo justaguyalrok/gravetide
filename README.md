@@ -20,7 +20,7 @@ Open `index.html` in a browser.
 
 ### How a night goes
 
-![A crowd of the drowned closing in on the keeper](docs/night.png)
+![The keeper's lamp sweeping the shore in three beams while a crowd of the drowned burns](docs/night.png)
 
 - A night is five tides of two minutes. The sea climbs over the parish and falls back, a little higher each time. Most of the dead move faster in water than on land.
 - The dead leave sea-glass. Gather it to gain a level. Each level offers three choices and mends 5 health.
@@ -28,7 +28,7 @@ Open `index.html` in a browser.
 - Elites drop black pearls, and so does the pearl thief, if you can catch it. A pearl changes a weapon that has reached level 6. Give it to the Light or to the Deep: each of the eight weapons has one form for either.
 - At ten minutes Old Belfry walks ashore. Bring it down and morning comes.
 
-![Three choices on reaching level 13](docs/choice.png)
+![Three choices on reaching level 12](docs/choice.png)
 
 ![Old Belfry, a bell tower carried by a crab, rings its bell](docs/boss.png)
 
@@ -39,7 +39,9 @@ Open `index.html` in a browser.
 
 The game appears at https://justaguyalrok.github.io/gravetide/ within about ten minutes, and every later push to `main` updates it. The empty `.nojekyll` file tells Pages to serve everything exactly as it is.
 
-## Saves
+## Settings and saves
+
+Screen shake, bright flashes and damage numbers can each be turned off in Settings. If your system asks for reduced motion, shake and flashes start turned off.
 
 Settings and the logbook are kept in the browser's local storage under the key `gravetide.save`. Each browser keeps its own. Reset in the logbook clears the records and leaves the settings alone.
 
@@ -50,21 +52,38 @@ Settings and the logbook are kept in the browser's local storage under the key `
 | `index.html` | The page. It loads every script in order, so a new script needs a line here. |
 | `js/data/` | Weapons, charms, enemies and the night's timetable. Most balancing happens here. |
 | `js/sim/` | The rules. Nothing in here draws or makes a sound, so it also runs in Node. |
-| `js/render/` | Ground, water, light, sprites and effects on the canvas. |
+| `js/render/` | Ground, water, weather, light, sprites and effects on the canvas. See below. |
 | `js/ui/`, `css/` | The display during play, the menus and the other screens. |
 | `js/audio/` | Sound effects and music, all synthesised when the game starts. |
-| `js/core/` | Small helpers, saving, and keyboard, mouse and touch input. |
+| `js/core/` | Small helpers, saving, keyboard, mouse and touch input, and a watch on whether the machine is keeping up. |
 | `js/main.js` | The loop that ties the rest together. |
 | `assets/` | Sprite sheets and fonts, written by the programs in `tools/art/`. |
 | `tests/` | Tests of the rules, and an automated player. |
 
 The game loop advances the rules in fixed steps of 1/60 second. The rules report what happened as a list of events, and the drawing, sound and display each react to that list.
 
+### How it is drawn
+
+`js/render/view.js` draws each frame from the ground up, with help from these:
+
+| Files in `js/render/` | What they draw |
+| --- | --- |
+| `ground.js`, `traces.js`, `floor.js` | Sand and sea; footprints, scorch marks and ripples; shadows, reflections and whirlpools. |
+| `field.js`, `effects.js`, `waves.js` | Fire, ink and smoke, kept as heat that cools and rises; sparks, rings and shafts of light. |
+| `blows.js`, `remains.js` | Being struck, burnt or chilled, and eight ways of coming apart. |
+| `arms.js`, `jaws.js`, `chain.js`, `spout.js` | The eight weapons in all their forms. |
+| `moments.js`, `crew.js`, `belfry.js`, `walls.js` | The keeper's own moments, the enemies' warnings and entrances, and Old Belfry. |
+| `weather.js`, `light.js` | The weather of each tide, and the dark with the lamps in it. |
+
+Things burn, splash and break into their own pixels while the game runs, so the sprite sheets hold only bodies, scenery and icons.
+
+If a machine falls behind, `js/core/pace.js` has the view give up ornament, such as mist and some of the rain and sparks, until it keeps up again. Nothing you need to see goes.
+
 ### Adding a weapon
 
 1. Describe it in `js/data/weapons.js`: its numbers, its upgrades and its two evolved forms.
 2. Write what it does in `js/sim/arsenal.js`.
-3. Draw its effects in `js/render/view.js` and its icon in `tools/art/icons.mjs`.
+3. Draw it in `js/render/arms.js` and its icon in `tools/art/icons.mjs`. In `js/render/blows.js`, say which element it strikes with and how its victims come apart.
 4. Give it a sound in `js/audio/synth.js` and play it from `js/audio/mixer.js`.
 
 ### Adding an enemy
@@ -72,6 +91,7 @@ The game loop advances the rules in fixed steps of 1/60 second. The rules report
 1. Describe it in `js/data/foes.js`, and say when it arrives in `js/data/night.js`.
 2. If it moves in a new way, add that to `js/sim/foes.js`.
 3. Draw it in `tools/art/foes.mjs`, add it to `tools/art/build.mjs`, and rebuild the art.
+4. List what falls off it in `js/render/blows.js`, choosing from the pieces in `tools/art/pieces.mjs`.
 
 ## Tests and tools
 

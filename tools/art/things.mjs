@@ -251,23 +251,34 @@ export function flare(f = 0) {
 
 const spin = (cx, cy, g) => (x, y) => [cx + x * Math.cos(g) - y * Math.sin(g), cy + x * Math.sin(g) + y * Math.cos(g)];
 
-export function harpoon(g) {
+export function harpoon(g, hook = false) {
   const a = new Art(38, 38), P = spin(19, 19, g);
+  if (hook) { // black iron, barbed both ways, with something looking out of it
+    a.limb(...P(-15, 0), 1.2, ...P(6, 0), 1.6, R.violet, { z: 0, tone: -0.02 });
+    a.poly([P(5, -2.6), P(18, 0), P(5, 2.6), P(8, 0)], R.violet, { z: 4, shade: (x, y) => 0.8 - ((x - 19) * Math.sin(-g) + (y - 19) * Math.cos(-g)) * 0.09 });
+    for (const d of [-1, 1]) { a.chain([[...P(9, d * 1.4), 1.3], [...P(8, d * 6), 1.3], [...P(3, d * 8.4), 0.9], [...P(-0.6, d * 7.4), 0.5]], R.violet, { z: 3, tone: d < 0 ? 0.14 : 0 }); }
+    a.px(...P(10, 0), '#f4ecff', true); a.px(...P(11, 0), '#dcc8ff', true); a.px(...P(9, 0), '#dcc8ff', true);
+    return a.finish();
+  }
   a.limb(...P(-15, 0), 0.8, ...P(6, 0), 0.95, R.wood, { z: 0, tone: 0.16 });
   a.poly([P(6, -3.6), P(17, 0), P(6, 3.6), P(8.4, 0)], R.steel, { z: 4, shade: (x, y) => 0.86 - ((x - 19) * Math.sin(-g) + (y - 19) * Math.cos(-g)) * 0.09 });
   a.poly([P(1.6, -2.8), P(8, 0), P(1.6, 2.8), P(4, 0)], R.steel, { z: 3, shade: 0.62 });
   a.limb(...P(-15, 0), 1.3, ...P(-12.6, 0), 1.3, R.brass, { z: 5, tone: 0.1 });
   return a.finish();
 }
-export function anchorShot(g) {
+// form 0: iron, 1: straight from the forge, 2: long drowned
+export function anchorShot(g, form = 0) {
   const a = new Art(46, 46), P = spin(23, 23, g), tex = speck(4, 0.24);
-  a.limb(...P(-13, 0), 2, ...P(12, 0), 2.7, R.steel, { z: 0, tone: 0.02, tex });
-  a.limb(...P(-10, -7), 1.6, ...P(-10, 7), 1.6, R.steel, { z: 1, tone: 0.05 });
-  a.chain(Array.from({ length: 9 }, (_, i) => [...P(-16 + Math.cos((i / 8) * TAU) * 3, Math.sin((i / 8) * TAU) * 3), 1.2]), R.steel, { z: 2, tone: 0.08 });
-  a.chain([[...P(3, -15), 1.1], [...P(10, -10.6), 2.7], [...P(14, 0), 3.5], [...P(10, 10.6), 2.7], [...P(3, 15), 1.1]], R.steel, { z: 3, tone: 0.03, tex });
-  a.poly([P(0.6, -17.6), P(8.4, -12), P(1.6, -10)], R.steel, { z: 5, shade: 0.72 });
-  a.poly([P(0.6, 17.6), P(8.4, 12), P(1.6, 10)], R.steel, { z: 5, shade: 0.5 });
-  return a.finish();
+  const M = [R.steel, ['#8f2f1c', '#d8582a', '#f79c49', '#fbdb74', '#fff4bf', '#ffffff'], ['#0a0813', '#1b1430', '#33254f', '#5b3f84', '#8f72c8', '#dcc8ff']][form], lift = form === 1 ? 0.12 : 0;
+  a.limb(...P(-13, 0), 2, ...P(12, 0), 2.7, M, { z: 0, tone: 0.02 + lift, tex });
+  a.limb(...P(-10, -7), 1.6, ...P(-10, 7), 1.6, M, { z: 1, tone: 0.05 });
+  a.chain(Array.from({ length: 9 }, (_, i) => [...P(-16 + Math.cos((i / 8) * TAU) * 3, Math.sin((i / 8) * TAU) * 3), 1.2]), M, { z: 2, tone: 0.08 });
+  a.chain([[...P(3, -15), 1.1], [...P(10, -10.6), 2.7], [...P(14, 0), 3.5], [...P(10, 10.6), 2.7], [...P(3, 15), 1.1]], M, { z: 3, tone: 0.03 + lift, tex });
+  a.poly([P(0.6, -17.6), P(8.4, -12), P(1.6, -10)], M, { z: 5, shade: 0.72 });
+  a.poly([P(0.6, 17.6), P(8.4, 12), P(1.6, 10)], M, { z: 5, shade: 0.5 });
+  if (form === 2) for (const [x, y] of [[12, -3], [13, 3], [-2, 0], [6, -11]]) barnacle(a, ...P(x, y), 1.5, 12);
+  if (form === 1) a.emit(23, 23, 40);
+  return a.finish(form === 1 ? { outline: '#6e2418' } : {});
 }
 export function keg(g) {
   const a = new Art(26, 26), P = spin(13, 13, g);
@@ -337,40 +348,8 @@ export function spike(f) { // the ground answers the claw: f rises 0..1
   return a.finish();
 }
 
-// ------------------------------------------------------------------ effects
+// ------------------------------------------------------------------ underfoot
 
-// Fireball that cools into smoke. No outline: it is all light.
-export function blast(f, size, cold = false) {
-  const n = size, a = { w: n, h: n, rgba: new Uint8ClampedArray(n * n * 4), glow: new Uint8ClampedArray(n * n * 4) };
-  const hot = cold ? ['#ffffff', '#dcc8ff', '#a585e0', '#7350b0', '#4a3079', '#2b1c4c'] : ['#ffffff', '#fff4bf', '#fbdb74', '#f79c49', '#dd5545', '#7f2c36', '#3a1d2c'];
-  const c = n / 2, R1 = (n / 2 - 2) * (1 - Math.pow(1 - Math.min(1, f * 1.5 + 0.2), 3)), hole = Math.max(0, f - 0.36) * 1.56 * (n / 2);
-  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
-    const dx = x + 0.5 - c, dy = y + 0.5 - c, d = Math.hypot(dx, dy), g = Math.atan2(dy, dx);
-    const w = noise(Math.cos(g) * 2.4 + 9, Math.sin(g) * 2.4 + 9, 3) * 0.34 + noise(x * 0.16, y * 0.16 + f * 5, 4) * 0.36;
-    const edge = R1 * (0.62 + w * 0.72);
-    if (d > edge || d < hole * (0.7 + noise(x * 0.2, y * 0.2 - f * 4, 6) * 0.9)) continue;
-    const heat = (1 - d / edge) * 0.75 + (1 - f) * 0.72 - 0.24 + (noise(x * 0.2, y * 0.2 - f * 6, 5) - 0.5) * 0.5 + (BAYER[(y & 3) * 4 + (x & 3)] - 0.5) * 0.1;
-    const i = clamp(Math.floor((1 - heat) * hot.length), 0, hot.length - 1);
-    const o = (y * n + x) * 4, v = parseInt(hot[i].slice(1), 16);
-    const px = [v >> 16, (v >> 8) & 255, v & 255, 255];
-    a.rgba.set(px, o);
-    if (i < hot.length - 2) a.glow.set(px, o);
-  }
-  return a;
-}
-// Droplets thrown up where something small gives out.
-export function splash(f, ramp = R.brine) {
-  const n = 30, a = { w: n, h: n, rgba: new Uint8ClampedArray(n * n * 4), glow: null };
-  const put = (x, y, c) => { x |= 0; y |= 0; if (x < 0 || y < 0 || x >= n || y >= n) return; const v = parseInt(c.slice(1), 16); a.rgba.set([v >> 16, (v >> 8) & 255, v & 255, 255], (y * n + x) * 4); };
-  for (let i = 0; i < 16; i++) {
-    const g = -Math.PI * (0.08 + 0.84 * hash(i, 1, 90)), sp = 9 + hash(i, 2, 90) * 9, t = f * 1.15;
-    const x = 15 + Math.cos(g) * sp * t, y = 21 + Math.sin(g) * sp * t * 1.5 + 17 * t * t;
-    const s = f < 0.4 ? 2 : f < 0.75 ? (i % 2) + 1 : 1;
-    if (f > 0.9 && i % 2) continue;
-    for (let j = 0; j < s; j++) for (let k = 0; k < s; k++) put(x + j, y + k, ramp[clamp(4 - Math.floor(f * 3) + (i % 2), 1, 5)]);
-  }
-  return a;
-}
 export function shadow(w) {
   const h = Math.max(3, Math.round(w * 0.36)), a = { w, h, rgba: new Uint8ClampedArray(w * h * 4), glow: null };
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {

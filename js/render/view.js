@@ -1,10 +1,14 @@
 // Draws a run. Reads the simulation, never changes it.
+//
+// In order: the ground with its shadows and reflections; what lies on it; bodies,
+// back to front; smoke, rain and mist; the dark, with every light let into it; and
+// then whatever shines by itself.
 (function (GT) {
   'use strict';
 
-  const { TAU, clamp, lerp, smooth, hash, outCubic, turn } = GT.util;
+  const { TAU, clamp, lerp, smooth, hash } = GT.util;
+  const { G, blows, arms, belfry } = GT;
   const S = GT.shapes, SP = GT.sprites;
-  const mod = (v, n) => ((v % n) + n) % n;
 
   // The colour of the night, hour by hour. What the lamps do not reach is multiplied by this.
   const SKY = [
@@ -15,7 +19,6 @@
     return SKY[SKY.length - 1][1].slice();
   }
   const MORNING = [255, 236, 212];
-  const FORM = ['#f7da7e', '#fff4bf', '#a585e0'];
   // A little bell, in rows of [x, y, width], for pointing at Old Belfry.
   const BELL_MARK = [
     ['#d8a53c', [[0, -6, 1], [-1, -5, 3], [-2, -4, 5], [-3, -3, 7], [-3, -2, 7], [-3, -1, 7], [-3, 0, 7], [-4, 1, 9], [-5, 2, 11], [-1, 4, 3]]],
@@ -48,222 +51,116 @@
   }
   const FLAT = /^(litter|prop\.kelp)/;
 
-  // ------------------------------------------------------------- which picture of an enemy to show
-
-  let pic = '', frame = 0;
-  function look(e) {
-    const d = e.def, s = d.sprite;
-    pic = d.id === 'drowned' ? 'drowned' + e.variant : s;
-    frame = e.anim * d.fps;
-    if (d.brain === 'lunge') {
-      if (e.state === 'coil') { pic = s + '.coil'; frame = Math.min(3, e.t * 6); } else if (e.state === 'lunge') { pic = s + '.lunge'; frame = e.t * 14; }
-    } else if ((d.brain === 'sing' || d.brain === 'conduct') && e.state === 'cast') { pic = s + '.sing'; frame = Math.min(4, e.t * 6.5); }
-    else if (d.brain === 'scuttle' && e.state === 'wait') frame = 0;
-  }
-
-  // ------------------------------------------------------------- whirlpools
-
-  const swirls = new Map();
-  const SWIRL = {
-    0: ['#0a0813', '#160f2a', '#2b1c4c', '#4a3079', '#7350b0', '#a585e0'],
-    1: ['#7a431a', '#7a431a', '#a5641f', '#a5641f', '#bd7f25', '#e6a934'],
-    2: ['#05050c', '#0e0a1c', '#1c1236', '#3a1d5e', '#6a3fa0', '#dcc8ff'],
-  };
-  function swirl(r, form) {
-    r = Math.round(r / 3) * 3;
-    const key = r * 4 + form;
-    let set = swirls.get(key);
-    if (set) return set;
-    const ry = Math.round(r * 0.84), ramp = SWIRL[form].map((h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]);
-    set = Array.from({ length: 8 }, (_, f) => {
-      const c = document.createElement('canvas');
-      c.width = r * 2; c.height = ry * 2;
-      const g = c.getContext('2d'), im = g.createImageData(r * 2, ry * 2), d = im.data;
-      for (let y = 0, o = 0; y < ry * 2; y++) for (let x = 0; x < r * 2; x++, o += 4) {
-        const u = (x + 0.5 - r) / r, v = (y + 0.5 - ry) / ry, q = Math.hypot(u, v);
-        if (q > 1) continue;
-        const a = Math.atan2(v, u), arm = Math.sin(a * 3 + q * 8.5 - (f / 8) * TAU + 0.3 * Math.sin(a * 5));
-        let k = arm > 0.72 ? 5 : arm > 0.4 ? 4 : arm > 0 ? 3 : arm > -0.5 ? 2 : 1;
-        k = Math.max(0, k - (q < 0.22 ? 3 : q < 0.42 ? 1 : 0) - (q > 0.88 ? 1 : 0));
-        if (form === 1) { if (k < 4 || q > 0.97) continue; } else if (q > 0.93 && arm < 0.2) continue;
-        d[o] = ramp[k][0]; d[o + 1] = ramp[k][1]; d[o + 2] = ramp[k][2]; d[o + 3] = 255;
-      }
-      g.putImageData(im, 0, 0);
-      return c;
-    });
-    if (swirls.size > 24) swirls.clear();
-    swirls.set(key, set);
-    return set;
-  }
-
-  // ------------------------------------------------------------- what each event looks like
-
-  const hear = {
-    hit(v, e) {
-      if (v.numbers) v.fx.number(e.x, e.y, e.a, e.b ? 'crit' : 'plain', e.c);
-      if (e.b) v.fx.burst('spark', e.x, e.y + 8, 3, 90, { glow: true, z: 8, g: 60 });
-    },
-    slain(v, e) {
-      const f = e.a, d = f.def, fx = v.fx, ramp = d.id;
-      if (d.boss) return;
-      look(f);
-      fx.add('husk', e.x, e.y, d.elite ? 0.7 : 0.34, { sprite: pic, frame: Math.floor(frame), flip: f.face < 0 });
-      const wet = GT.terrain.depth(e.x | 0, e.y | 0, v.level) > 0.02;
-      fx.burst(ramp, e.x, e.y, d.elite ? 46 : d.mass > 5 ? 18 : 7, d.elite ? 170 : 85, { z: d.eyes * 0.5 });
-      if (wet) fx.add('splash', e.x, e.y, 0.36);
-      // Something lets go of it.
-      if (v.busy < 90 || Math.random() < 0.5) fx.bit('soul', e.x, e.y, d.eyes * 0.7, 0, 0, 34, 0.8 + Math.random() * 0.4, { g: -14, drag: 0, size: 2, glow: true, home: Math.random() * 6 });
-      if (d.elite || d.rare) {
-        fx.ring(e.x, e.y - 8, 74, d.rare ? '#ffe58a' : '#dcc8ff', 0.5);
-        fx.add('pillar', e.x, e.y, 0.6, { w: 12, colour: d.rare ? '#ffe58a' : '#a585e0', light: { r: 150, c: d.rare ? 'lamp' : 'violet', s: 1 } });
-        fx.shake(0.55); fx.stop(d.elite ? 0.09 : 0.04);
-      }
-    },
-    wound(v, e) {
-      v.fx.number(e.x, e.y - 14, e.a, 'hurt');
-      v.fx.burst('blood', e.x, e.y + 20, 9, 110, { z: 16 });
-      v.fx.shake(0.4); v.sting = 0.5;
-    },
-    mend(v, e) { v.fx.number(e.x, e.y - 8, e.a, 'mend'); for (let i = 0; i < 10; i++) v.fx.bit('brine', e.x + (Math.random() - 0.5) * 20, e.y + 26, Math.random() * 14, 0, 0, 30 + Math.random() * 30, 0.7, { g: -10, glow: true }); },
-    glass(v, e) { v.glint = 0.12; if (Math.random() < 0.5) v.fx.bit('glass' + e.a, e.x + (Math.random() - 0.5) * 12, e.y, 12 + Math.random() * 14, 0, 0, 40, 0.32, { g: 0, glow: true }); },
-    flarestep(v, e) {
-      v.fx.ring(e.x, e.y - 6, e.a, '#fff4bf', 0.3, { w: 5, light: { r: 170, c: 'white', s: 0.9 } });
-      v.fx.ring(e.x, e.y - 6, e.a * 0.7, '#f0a63c', 0.36, { w: 3 });
-      v.fx.burst('spark', e.x, e.y, 16, 190, { glow: true, z: 8, g: 120 });
-      v.trail = 0.18; v.fx.shake(0.16);
-    },
-    levelup(v, e) {
-      v.fx.ring(e.x, e.y - 6, 92, '#83e6b8', 0.6, { light: { r: 190, c: 'brine', s: 0.8 } });
-      v.fx.add('pillar', e.x, e.y, 0.7, { w: 14, colour: '#83e6b8' });
-    },
-    evolving(v, e) { v.fx.ring(e.x, e.y - 6, 120, '#dcc8ff', 0.8, { inward: true, light: { r: 200, c: 'violet', s: 0.8 } }); },
-    evolved(v, e) {
-      const c = e.a === 1 ? '#ffe58a' : '#a585e0';
-      v.fx.add('pillar', e.x, e.y, 1, { w: 26, colour: c, light: { r: 260, c: e.a === 1 ? 'white' : 'violet', s: 1 } });
-      v.fx.ring(e.x, e.y - 6, 190, c, 0.8, { w: 6 }); v.fx.ring(e.x, e.y - 6, 120, '#ffffff', 0.6);
-      v.fx.burst(e.a === 1 ? 'spark' : 'violet', e.x, e.y, 60, 240, { glow: true, z: 10, g: 80 });
-      v.fx.shake(0.6);
-    },
-    bolt(v, e) {
-      const c = [['#5fb7e6', '#ffffff'], ['#eebb45', '#fffbd9'], ['#7350b0', '#f4ecff']][e.b], path = e.a;
-      v.fx.add('bolt', e.x, e.y, 0.2, { jag: GT.jagged(path, 11), jag2: GT.jagged(path, 14), outer: c[0], inner: c[1], light: { r: e.b === 2 ? 70 : 100, c: e.b === 1 ? 'lamp' : e.b === 2 ? 'violet' : 'storm', s: 0.9 } });
-      for (let i = 1; i < path.length; i++) if (e.b !== 2 || Math.random() < 0.4) v.fx.burst(e.b === 1 ? 'spark' : e.b === 2 ? 'violet' : 'storm', path[i].x, path[i].y + 8, 3, 90, { glow: true, z: 8, g: 200 });
-      if (e.b !== 2) v.fx.shake(0.14);
-    },
-    saint(v, e) { v.fx.add('blast', e.x, e.y - 4, 0.3, { small: true, r: e.a, light: { r: 60, c: 'fire', s: 0.7 } }); },
-    blast(v, e) {
-      v.fx.add('blast', e.x, e.y, 0.46, { r: e.a, cold: e.b === 1, seed: Math.random() * 6, light: { r: e.a * 2.6, c: e.b ? 'violet' : 'fire', s: 1 } });
-      v.fx.ring(e.x, e.y - 2, e.a, e.b ? '#dcc8ff' : '#fbdb74', 0.3, { w: 4 });
-      v.fx.burst(e.b ? 'violet' : 'fire', e.x, e.y, 14, 170, { glow: true, z: 6 });
-      v.fx.burst('sand', e.x, e.y, 8, 130, { z: 4 });
-      v.fx.shake(e.b ? 0.4 : 0.26);
-    },
-    splash(v, e) { v.fx.add('splash', e.x, e.y, 0.36); v.fx.burst('sea', e.x, e.y, 8, 90, { z: 4 }); },
-    mooring(v, e) { v.fx.ring(e.x, e.y, e.a, '#a585e0', 0.34, { w: 5, light: { r: 90, c: 'violet', s: 0.7 } }); v.fx.add('crack', e.x, e.y, 0.9, { r: e.a * 0.8, seed: Math.random() * 6 }); v.fx.burst('sand', e.x, e.y, 16, 150, { z: 3 }); v.fx.shake(0.36); },
-    hookburst(v, e) { v.fx.ring(e.x, e.y - 4, e.a, '#a585e0', 0.32, { w: 5, light: { r: 120, c: 'violet', s: 0.8 } }); v.fx.burst('violet', e.x, e.y, 14, 170, { glow: true }); v.fx.shake(0.28); },
-    pierce(v, e) { v.fx.burst('spark', e.x, e.y + 6, 2, 80, { glow: true, z: 6 }); },
-    peck(v, e) { v.fx.burst(e.a === 2 ? 'violet' : 'storm', e.x, e.y + 8, 3, 80, { glow: true, z: 8 }); },
-    sting(v, e) { v.fx.burst(e.a === 1 ? 'spark' : e.a === 2 ? 'violet' : 'brine', e.x, e.y + 4, 3, 70, { glow: true, z: 4 }); },
-    wisp(v, e) { v.fx.burst('brine', e.x, e.y + 6, 5, 80, { glow: true, z: 6 }); },
-    maw(v, e) { v.fx.add('maw', e.x, e.y, 0.5, { r: e.a, light: { r: e.a * 2, c: 'violet', s: 0.7 } }); v.fx.shake(0.3); },
-    break(v, e) { v.fx.burst('wood', e.x, e.y, 14, 110, { z: 8 }); },
-    find(v, e) { v.fx.ring(e.x, e.y + 14, 30, e.a === 'pearl' ? '#dcc8ff' : '#fff4bf', 0.3, { w: 2 }); },
-    pearl(v, e) { v.fx.ring(e.x, e.y - 6, 110, '#a585e0', 0.7, { w: 4, light: { r: 180, c: 'violet', s: 0.9 } }); v.fx.burst('violet', e.x, e.y, 26, 150, { glow: true }); v.fx.stop(0.05); },
-    magnet(v, e) { v.fx.ring(e.x, e.y - 6, 220, '#8fd0f0', 0.6, { inward: true }); },
-    flare(v, e) { v.fx.white = 0.85; v.fx.ring(e.x, e.y - 6, 300, '#fff4bf', 0.5, { w: 8, light: { r: 330, c: 'white', s: 1 } }); v.fx.shake(0.5); },
-    stomp(v, e) { v.fx.add('crack', e.x, e.y, 1, { r: 60, seed: Math.random() * 6 }); v.fx.burst('sand', e.x, e.y, 26, 180, { z: 3 }); v.fx.shake(0.5); },
-    escaped(v, e) { v.fx.burst('thief', e.x, e.y, 10, 90, { glow: true }); },
-    hymnhit(v, e) { v.fx.burst('fire', e.x, e.y, 6, 90, { glow: true }); },
-    spike(v, e) { v.fx.burst('sand', e.x, e.y, 4, 90, { z: 3 }); v.fx.shake(0.16); },
-    slam(v, e) { v.fx.add('crack', e.x, e.y, 1.2, { r: 74, seed: Math.random() * 6 }); v.fx.ring(e.x, e.y, 70, '#d6d3b4', 0.4, { w: 5 }); v.fx.burst('sand', e.x, e.y, 34, 230, { z: 3 }); v.fx.shake(0.85); v.fx.stop(0.06); },
-    toll(v, e) { v.fx.ring(e.x, e.y, 60, '#ffe58a', 0.4, { w: 3, squash: 1, light: { r: 190, c: 'lamp', s: 0.7 } }); v.fx.shake(0.3); },
-    dive(v, e) { v.fx.burst('sand', e.x, e.y, 40, 170, { z: 4 }); v.fx.shake(0.45); },
-    erupt(v, e) { v.fx.add('crack', e.x, e.y, 1.4, { r: 96, seed: Math.random() * 6 }); v.fx.ring(e.x, e.y, 92, '#e8705c', 0.4, { w: 6 }); v.fx.burst('sand', e.x, e.y, 60, 270, { z: 4 }); v.fx.shake(1); v.fx.stop(0.08); },
-    phase(v, e) { v.fx.ring(e.x, e.y - 60, 240, '#fff4bf', 0.8, { w: 7, squash: 1, light: { r: 300, c: 'lamp', s: 1 } }); v.fx.burst('belfry', e.x, e.y, 50, 230, { z: 90 }); v.fx.shake(0.9); v.fx.stop(0.12); v.fx.white = 0.4; },
-    arrive(v, e) { v.fx.shake(e.a.boss ? 0.8 : 0.3); },
-    dawn(v, e) {
-      v.fx.white = 1; v.fx.shake(1); v.fx.stop(0.25);
-      v.fx.burst('belfry', e.x, e.y, 90, 280, { z: 70 }); v.fx.burst('spark', e.x, e.y, 70, 300, { z: 80, glow: true });
-      v.fx.ring(e.x, e.y - 50, 420, '#fff4bf', 1.4, { w: 9, squash: 1, light: { r: 400, c: 'white', s: 1 } });
-      const b = v.lastBoss; if (b) v.fallen = { x: b.x, y: b.y, flip: b.face < 0, t: 0, tones: GT.terrain.depth(b.x | 0, b.y | 0, v.level) > 0 ? ['#2f7076', '#8fd8cc', '#f2fffa'] : ['#22261f', '#3c4030', '#6b6a48'] };
-    },
-    death(v, e) { v.fx.burst('spark', e.x, e.y, 30, 130, { z: 20, glow: true }); v.fx.shake(0.7); v.fx.stop(0.18); },
-  };
-
   // ------------------------------------------------------------- the view
+
+  const CORAL = GT.paint.pack('#e8705c'), CORAL_LIT = GT.paint.pack('#ffb09a');
+  const LAMP = [GT.paint.pack('#ffe58a'), GT.paint.pack('#b8842f')], CANDLE = [GT.paint.pack('#f7b45c'), GT.paint.pack('#9a5a2a')], PANE = [GT.paint.pack('#e6a934'), GT.paint.pack('#7a4a24')];
 
   class View {
     constructor(stage) {
       this.stage = stage;
       this.fx = new GT.Effects();
+      this.remains = new GT.Remains();
+      this.weather = new GT.Weather();
+      this.floor = new GT.Floor();
       this.lights = new GT.Lights();
+      this.haze = new GT.Sheet(); // what catches the light: smoke, dust, rain, the falling
+      this.rays = new GT.Sheet(); // beams, which only add light to what is there
+      this.sea = new GT.Sheet(); // the light of the water itself, in the last of the night
+      this.glow = new GT.Sheet(); // what gives light and has a shape: fire, bolts, sparks
+      this.threat = new GT.Sheet(); // walls of sound and earth, on their way to the keeper
       this.items = [];
       this.used = 0;
+      this.flat = [];
+      this.lit = []; // the burning, a few of whom light the ground about them
+      this.jaws = []; this.chains = []; this.spouts = []; this.ghosts = []; this.cuts = [];
       this.prop = {};
       this.numbers = true;
       this.shaking = true;
+      this.run = null;
       this.reset();
     }
     reset() {
-      this.fx.clear();
+      this.fx.clear(); this.remains.clear(); this.weather.clear();
+      this.past = new WeakMap(); // where things were when they last left a trail
       this.cam = null;
-      this.clock = 0;
-      this.sting = 0; this.glint = 0; this.trail = 0; this.step1 = 0;
+      this.ox = this.oy = 0;
+      this.clock = 0; this.ticks = 0; this.due = 0;
+      this.sting = this.glint = this.trail = this.gloom = this.soaked = 0;
+      this.jaws.length = this.chains.length = this.spouts.length = this.ghosts.length = this.cuts.length = 0;
+      this.met = new WeakSet(); // which of the great have been seen
+      this.breath = null;
       this.fallen = null; this.lastBoss = null;
       this.level = 0;
-      this.busy = 0;
+      this.sparks = 30;
+      this.crowded = false; this.alight = 0;
     }
+    // Whether the whole picture, or a body in it, may flash.
+    flashing(on) { this.fx.bright = on; this.remains.steady = !on; }
     resize() {
       const { W, H, ctx } = this.stage;
       this.image = ctx.createImageData(W, H);
       this.pixels = new Uint32Array(this.image.data.buffer);
+      this.haze.fit(W, H); this.rays.fit(W, H); this.glow.fit(W, H); this.sea.fit(W, H); this.threat.fit(W, H); this.floor.fit(W, H);
       this.corners = GT.vignette(W, H, [4, 9, 14], 0.17);
       this.hurt = GT.vignette(W, H, [176, 44, 44], 0.13);
+      this.dread = GT.vignette(W, H, [18, 8, 36], 0.3);
     }
+    near(x, y, pad) { return x > this.ox - pad && y > this.oy - pad && x < this.ox + this.stage.W + pad && y < this.oy + this.stage.H + pad; }
 
+    // Every event the rules send out is looked up in GT.sights, which blows.js, arms.js, moments.js and belfry.js fill between them.
     hear(run) {
-      this.level = run.tide.level;
-      this.busy = run.foes.length;
-      if (run.boss) this.lastBoss = run.boss;
-      for (const e of run.events) if (hear[e.type]) hear[e.type](this, e, run);
+      this.run = run;
+      this.level = this.fx.level = run.tide.level;
+      this.crowded = run.foes.length > 110;
+      for (const e of run.events) if (GT.sights[e.type]) GT.sights[e.type](this, e);
     }
 
-    // Moves everything that is only for show.
+    // Moves everything that is only for show. Things hang still for the length of a heavy blow.
     step(dt, run) {
+      this.run = run;
+      if (run.boss) this.lastBoss = run.boss;
       this.clock += dt;
-      this.fx.step(dt);
+      this.level = this.fx.level = run.tide.level;
+      this.sparks = 26;
       this.sting = Math.max(0, this.sting - dt);
       this.glint = Math.max(0, this.glint - dt);
+      this.gloom = Math.max(0, this.gloom - dt * 0.8);
+      this.weather.step(dt, run, this);
+      if (this.fx.hold > 0) { this.fx.settle(dt); return; }
+      this.trail = Math.max(0, this.trail - dt);
+      this.fx.step(dt); this.remains.step(dt);
+      GT.jaws.step(this, dt); GT.spout.step(this, dt);
+      for (const [list, life] of [[this.chains, arms.CHAINED], [this.ghosts, 0.26], [this.cuts, GT.crew.CUT]]) for (let i = list.length - 1; i >= 0; i--) if ((list[i].t += dt) >= life) list.splice(i, 1);
       if (this.fallen) {
         const f = this.fallen;
         f.t += dt;
-        if (f.t > 0.4 && f.t < 3.2 && (f.spill = (f.spill || 0) - dt) <= 0) { f.spill = 0.07; this.fx.burst('sand', f.x + (f.flip ? 19 : -19) + (Math.random() - 0.5) * 104, f.y + 8, 4, 90, { z: 5 }); }
+        if (f.t > belfry.FALL && !f.gone) { f.gone = true; belfry.burst(this, f); }
       }
-      const k = run.keeper;
-      if (this.trail > 0) { this.trail -= dt; if ((this.step1 -= dt) <= 0) { this.step1 = 0.035; this.fx.add('ghost', k.x, k.y, 0.24, { flip: k.face < 0 }); } }
-      else if (k.moving && run.state === 'play' && (this.step1 -= dt) <= 0) {
-        this.step1 = 0.2;
-        const wet = GT.terrain.depth(k.x | 0, k.y | 0, run.tide.level) > 0;
-        this.fx.burst(wet ? 'sea' : 'sand', k.x - k.dirX * 5, k.y, wet ? 4 : 2, wet ? 46 : 24, { z: 1 });
-      }
-      for (const w of run.weapons) {
-        if (w.id === 'storm' && w.cloud && Math.random() < dt * 40) this.fx.bit('storm', w.cloud.x + (Math.random() - 0.5) * w.cloud.r * 1.6, w.cloud.y + (Math.random() - 0.5) * w.cloud.r * 0.9, 50, 0, 0, -160, 0.3, { g: 0, drag: 0 });
-        if (w.id === 'anchor' && w.form === 1 && Math.random() < dt * 40) { const a = w.angle; this.fx.bit('fire', k.x + Math.cos(a) * w.reach, k.y + Math.sin(a) * w.reach, 6, 0, 0, 30, 0.5, { glow: true, g: -20 }); }
-      }
-      if (run.state === 'dawn' && Math.random() < dt * 30) this.fx.bit('spark', k.x + (Math.random() - 0.5) * this.stage.W, k.y + (Math.random() - 0.5) * this.stage.H, 0, 6, 0, 16, 2.4, { g: -4, drag: 0, glow: true });
+      this.due = Math.min(4, this.due + dt * 60);
+      const n = Math.floor(this.due);
+      if (!n) return;
+      this.due -= n;
+      this.ticks += n;
+      this.fx.tick(n);
+      this.weather.tick(this);
+      blows.tick(this, run, n); arms.tick(this, run); GT.moments.tick(this, run); GT.crew.tick(this, run); belfry.tick(this, run);
+      for (const h of run.hostile) if (h.kind === 'hymn' && this.near(h.x, h.y, 10)) { const up = aloft(h); this.fx.glow.stroke(h.px, h.py - up, h.x, h.y - up, 2, 2.4, 70, 104, G.coral); }
+      if (run.state === 'dawn' && this.ticks % 2 === 0) this.fx.bit('spark', this.ox + Math.random() * this.stage.W, this.oy + Math.random() * this.stage.H, 0, 6, 0, 16, 2.4, { g: -4, drag: 0, glow: true });
     }
 
     item(kind, y, a, b, c) {
       const o = this.items[this.used] || (this.items[this.used] = {});
       this.used++;
-      o.kind = kind; o.y = y; o.a = a; o.b = b; o.c = c;
+      o.kind = kind; o.y = y; o.a = a; o.b = b; o.c = c; o.d = 0;
       return o;
     }
 
     draw(run, alpha, dt) {
-      const { ctx, W, H } = this.stage, k = run.keeper, fx = this.fx, L = this.lights, time = this.clock;
-      const at = (o) => { ax = o.px + (o.x - o.px) * alpha; ay = o.py + (o.y - o.py) * alpha; };
+      const { ctx, W, H } = this.stage, k = run.keeper, { fx, lights: L, floor: F, weather, haze, rays, glow, sea } = this, time = this.clock;
       let ax = 0, ay = 0;
+      const at = (o) => { ax = o.px + (o.x - o.px) * alpha; ay = o.py + (o.y - o.py) * alpha; };
+      this.run = run;
 
       // The camera trails a little behind. It is rounded relative to the keeper, so she never shivers against the ground.
       at(k);
@@ -274,126 +171,170 @@
       let ox = Math.round(kx) - Math.round(kx - this.cam.x) - (W >> 1), oy = Math.round(ky) - Math.round(ky - this.cam.y) - (H >> 1) - 10;
       if (this.shaking && fx.trauma > 0) { const m = fx.trauma * fx.trauma * 9; ox += Math.round(Math.sin(time * 71) * m); oy += Math.round(Math.sin(time * 83 + 2) * m); }
       this.ox = ox; this.oy = oy;
+      fx.cover(ox, oy, W, H);
       const seen = (x, y, pad) => x > ox - pad && x < ox + W + pad && y > oy - 8 && y < oy + H + pad * 1.4;
 
-      const level = run.tide.level;
-      GT.ground.paint(this.pixels, W, H, ox, oy, level, time);
-      ctx.putImageData(this.image, 0, 0);
-
-      // Darkness for this frame
+      // The colour of the hour, and of the end of it
+      const level = run.tide.level, hx = Math.round(kx) - ox, hy = Math.round(ky) - oy, over = run.state === 'dying' || run.state === 'dead';
       let sky = skyAt(run.time), lamp = 1, morning = 0;
-      if (run.state === 'dawn' || run.state === 'won') { morning = smooth((run.outro || 0) / 3); sky = sky.map((v, i) => lerp(v, MORNING[i], morning)); }
-      if (run.state === 'dying' || run.state === 'dead') { lamp = 1 - smooth((run.outro || 0) / 1.7); sky = sky.map((v) => v * (0.3 + 0.7 * lamp)); }
-      L.begin(W, H, sky);
+      if (run.state === 'dawn' || run.state === 'won') { morning = smooth(((run.outro || 0) - 0.8) / 2.6); sky = sky.map((v, i) => lerp(v, MORNING[i], morning)); }
+      if (over) { lamp = 1 - smooth((run.outro || 0) / 1.7); sky = sky.map((v) => v * (0.3 + 0.7 * lamp)); }
+      const flick = ((time * 11) | 0) % 4, reach = clamp(Math.min(W, H * 1.5) * 0.36, 130, 190) * lamp;
+      const q = { ox, oy, kx, ky, hx, hy, alpha, W, H, time };
 
-      // ------------------------------------------------ on the ground
-      this.used = 0;
+      // ------------------------------------------------ who and what is in sight
+      this.used = 0; this.flat.length = 0;
       const p = this.prop;
       for (let cy = Math.floor((oy - 8) / CELL_H) - 1, y1 = Math.floor((oy + H + 60) / CELL_H); cy <= y1; cy++) {
         for (let cx = Math.floor((ox - 40) / CELL_W), x1 = Math.floor((ox + W + 40) / CELL_W); cx <= x1; cx++) {
           if (!scenery(cx, cy, p)) continue;
           const depth = GT.terrain.depth(p.x, p.y, level), sink = depth > 0 ? Math.round(1 + depth * 46) : 0;
-          if (FLAT.test(p.name)) { if (depth < 0.02) SP.draw(ctx, p.name, 0, p.x - ox, p.y - oy, p.flip); continue; }
+          if (FLAT.test(p.name)) { if (depth < 0.02) this.flat.push(p.name, p.x - ox, p.y - oy, p.flip); continue; }
           const o = this.item('prop', p.y, p.name, sink, p.flip);
-          o.x = p.x;
-          if (p.name === 'prop.candles') { o.d = time * 7 + p.seed * 9; if (sink < 8) L.add(p.x - ox, p.y - 12 - oy, 52 + (((time * 9 + p.seed * 7) | 0) % 3) * 3, 'candle', 0.75); }
+          o.x = p.x; o.d = p.name === 'prop.candles' ? time * 7 + p.seed * 9 : 0; o.seed = p.seed;
         }
       }
-
-      for (const z of run.zones) if (z.kind === 'pool' || z.kind === 'sink') {
-        const x = z.follow ? kx : z.x, y = z.follow ? ky : z.y, grow = z.follow ? 1 : Math.min(1, z.t * 5, z.kind === 'sink' ? 1 : (z.life - z.t) * 6), form = z.kind === 'sink' ? 0 : z.w.form;
-        const r = Math.max(6, z.r * (z.kind === 'sink' ? 1.2 * (1 - z.t / z.life * 0.55) : 1) * grow), set = swirl(r, form), c = set[mod(Math.floor(time * (z.kind === 'sink' ? 26 : 13)), 8)];
-        if (form === 1) continue; // drawn with the lights
-        ctx.globalAlpha = 0.86;
-        ctx.drawImage(c, Math.round(x - ox) - (c.width >> 1), Math.round(y - oy) - (c.height >> 1));
-        ctx.globalAlpha = 1;
-        L.add(x - ox, y - oy, r * 1.5, 'violet', 0.42);
-      }
-      for (const h of run.hostile) if (h.kind === 'mark') {
-        const q = clamp(h.t / h.wait, 0, 1), x = h.x - ox, y = h.y - oy;
-        ctx.fillStyle = '#e8705c';
-        ctx.globalAlpha = 0.22; S.disc(ctx, x, y, h.r * q, h.r * q * 0.86);
-        ctx.globalAlpha = 0.9; S.ring(ctx, x, y, h.r, 2, h.r * 0.86);
-        ctx.globalAlpha = 1;
-      } else if (h.kind === 'spike' && !h.up && h.t > h.wait - 0.42) {
-        const q = clamp((h.t - h.wait + 0.42) / 0.42, 0, 1), x = Math.round(h.x - ox), y = Math.round(h.y - oy);
-        ctx.fillStyle = '#0b1116'; S.disc(ctx, x, y, 9 * q, 5 * q);
-        ctx.fillStyle = '#e8705c'; S.disc(ctx, x, y, 5 * q, 2.6 * q);
-      }
-      this.warnings(ctx, run, ox, oy, time);
-      fx.drawLow(ctx, ox, oy);
-
-      // ------------------------------------------------ glass and finds
       for (const g of run.drops) {
         at(g);
+        g.sx = undefined;
         if (!seen(ax, ay, 16)) continue;
-        const x = Math.round(ax - ox), y = Math.round(ay - oy);
-        if (g.kind === 'glass') { SP.draw(ctx, 'glass' + g.tier, (g.age * 7 + g.t * 6) % 9 < 6 ? g.age * 7 + g.t * 6 : 0, x, y - 3); g.sx = x; g.sy = y - 3; continue; }
-        SP.draw(ctx, 'shadow12', 0, x, y + 6);
+        g.sx = Math.round(ax - ox); g.sy = Math.round(ay - oy);
+        if (g.kind === 'glass') { g.sy -= 3; continue; }
         const o = this.item('find', ay, g);
-        o.x = x; o.d = y - 5 + Math.round(Math.sin(g.age * 4) * 2);
-        L.add(x, y - 4, 54, g.kind === 'pearl' ? 'pearl' : g.kind === 'flare' ? 'fire' : 'lamp', 0.8);
+        o.x = g.sx; o.d = g.sy - 5 + Math.round(Math.sin(g.age * 4) * 2);
       }
-
-      // ------------------------------------------------ bodies: shadows first, then back to front
       for (const e of run.foes) {
+        e.dx = undefined;
         if (e.hidden) continue;
         at(e);
-        const pad = e.def.boss ? 210 : 60;
-        if (!seen(ax, ay, pad)) continue;
-        const x = Math.round(ax - ox), y = Math.round(ay - oy), d = e.def;
-        e.sx = x; e.sy = y;
+        const d = e.def;
+        if (!seen(ax, ay, d.boss ? 210 : 60)) continue;
         const depth = d.floats ? 0 : GT.terrain.depth(ax | 0, ay | 0, level);
+        e.sx = Math.round(ax - ox); e.sy = Math.round(ay - oy);
+        if (e.flash > 0.05 && !d.boss) { e.sx += Math.round((e.hitX || 0) * 2); e.sy += Math.round(e.hitY || 0); }
         e.sink = depth > 0 ? Math.min(d.r > 12 ? 9 : 7, 1 + Math.floor(depth * 40)) : 0;
-        if (e.rise > 0) { const s = d.boss ? 0 : SP.get(d.id === 'drowned' ? 'drowned0' : d.sprite); if (s) e.sink = Math.max(e.sink, Math.floor(smooth(e.rise / 0.45) * s.ay)); }
-        if (!(e.def.boss && e.state === 'dive')) {
-          const name = e.sink > 0 && !(e.rise > 0) ? 'ripple' : 'shadow';
-          SP.draw(ctx, name + d.shadow, name === 'ripple' ? time * 5 + e.id : 0, x + (name === 'ripple' ? 0 : 0), y + (name === 'ripple' ? 1 : 0));
-        }
+        if (e.rise > 0 && !d.boss) { const s = SP.get(d.id === 'drowned' ? 'drowned0' : d.sprite || 'creel'); if (s) e.sink = Math.max(e.sink, Math.floor(smooth(e.rise / 0.45) * s.ay)); }
         this.item(d.boss ? 'boss' : 'foe', ay, e);
       }
-      const kd = GT.terrain.depth(kx | 0, ky | 0, level), ksink = run.state === 'dying' || run.state === 'dead' ? Math.floor(smooth((run.outro - 0.5) / 1.6) * 38) : kd > 0 ? Math.min(6, 1 + Math.floor(kd * 34)) : 0;
-      const hx = Math.round(kx) - ox, hy = Math.round(ky) - oy;
-      SP.draw(ctx, ksink ? 'ripple18' : 'shadow18', time * 5, hx, hy + (ksink ? 1 : 0));
+      const kd = GT.terrain.depth(kx | 0, ky | 0, level), ksink = over ? Math.floor(smooth((run.outro - 0.5) / 1.6) * 38) : kd > 0 ? Math.min(6, 1 + Math.floor(kd * 34)) : 0;
       const hero = this.item('keeper', ky, k);
       hero.x = hx; hero.d = hy; hero.b = ksink;
       for (const h of run.hostile) if (h.kind === 'spike' && h.up) { const o = this.item('spike', h.y, h); o.x = Math.round(h.x - ox); o.d = Math.round(h.y - oy); }
       for (const s of run.shots) if (s.kind === 'ship' && !(s.delay > 0)) { at(s); const o = this.item('ship', ay + 6, s); o.x = Math.round(ax - ox); o.d = Math.round(ay - oy); }
       if (this.fallen) { const o = this.item('fallen', this.fallen.y, this.fallen); o.x = Math.round(this.fallen.x - ox); o.d = Math.round(this.fallen.y - oy); }
-
       const list = this.items, n = this.used;
       for (let i = n; i < list.length; i++) list[i].y = Infinity;
       list.sort(byY);
-      this.weaponsLow(ctx, run, alpha, hx, hy, ox, oy, time, L);
-      for (let i = 0; i < n; i++) this.body(ctx, list[i], time);
-      fx.drawBits(ctx, ox, oy, W, H, false);
-      this.weaponsMid(ctx, run, alpha, hx, hy, ox, oy, time, L);
 
-      // ------------------------------------------------ light
-      const flick = ((time * 11) | 0) % 4, reach = clamp(Math.min(W, H * 1.5) * 0.36, 130, 190);
-      if (lamp > 0) { L.add(hx + k.face * 8, hy - 18, (reach + (flick === 1 ? 4 : flick === 3 ? -3 : 0)) * lamp, 'lamp', 0.95); L.add(hx + k.face * 8, hy - 20, 56 * lamp, 'white', 0.35); }
+      // ------------------------------------------------ the ground
+      haze.begin(); rays.begin(); glow.begin(); sea.begin();
+      GT.ground.paint(this.pixels, W, H, ox, oy, level, time, fx.traces, weather.gleam, sea, fx.thrift > 0);
+      F.begin(this.pixels, ox, oy, level, time);
+      this.shadows(run, q, reach, morning);
+      if (lamp > 0.2) F.reflect(hx + k.face * 8, hy + 3, 7, 62, LAMP[0], LAMP[1]);
+      for (let i = 0; i < n; i++) {
+        const o = list[i];
+        if (o.kind === 'prop' && o.a === 'prop.candles' && o.b < 14) F.reflect(o.x - ox, o.y - oy + 1, 6, 30, CANDLE[0], CANDLE[1]);
+        else if (o.kind === 'boss' && o.a.state !== 'dive') { const s = o.a.face < 0 ? 1 : -1; for (const u of [-14, 0, 13]) F.reflect(o.a.sx + s * 6 + u, o.a.sy + 8, 5, 70, PANE[0], PANE[1]); }
+      }
+      arms.floor(this, run, q);
+      for (const h of run.hostile) if (h.kind === 'mark') F.menace(h.x - ox, h.y - oy, h.r, clamp(h.t / h.wait, 0, 1));
+      if (run.boss && run.boss.state === 'dive' && run.boss.done === 1) F.mound(run.boss.x - ox, run.boss.y - oy, 46, 21, 11);
+      for (const g of run.drops) if (g.sx !== undefined && g.kind !== 'glass') F.foot(g.sx, g.sy + 6, 12);
+      for (let i = 0; i < n; i++) {
+        const o = list[i], e = o.a;
+        if (o.kind === 'foe' || o.kind === 'boss' && e.state !== 'dive') { const wet = e.sink > 0 && !(e.rise > 0); F.foot(e.sx, e.sy + (wet ? 1 : 0), e.def.shadow, wet, time * 5 + e.id); }
+      }
+      F.foot(hx, hy + (ksink ? 1 : 0), 18, ksink > 0, time * 5);
+      ctx.putImageData(this.image, 0, 0);
+
+      // ------------------------------------------------ the lights
+      L.begin(W, H, weather.sky(sky, fx.bright));
+      weather.moonlight(L.g, W, H, ox, oy);
+      sea.lay(L.g, 'lighter'); L.g.globalCompositeOperation = 'lighter';
+      if (lamp > 0) { const r = reach + (flick === 1 ? 4 : flick === 3 ? -3 : 0); L.add(hx + k.face * 8, hy - 18, r, 'lamp', 0.95); L.add(hx + k.face * 8, hy - 20, 56 * lamp, 'white', 0.35); }
+      arms.light(this, L, run, q); GT.crew.light(this, L, run, q);
+      for (let i = 0; i < n; i++) { const o = list[i]; if (o.kind === 'prop' && o.a === 'prop.candles' && o.b < 8) L.add(o.x - ox, o.y - 12 - oy, 52 + (((time * 9 + o.seed * 7) | 0) % 3) * 3, 'candle', 0.75); }
+      for (const g of run.drops) if (g.kind !== 'glass' && g.sx !== undefined) L.add(g.sx, g.sy - 4, 54, g.kind === 'pearl' ? 'pearl' : g.kind === 'flare' ? 'fire' : 'lamp', 0.8);
+      for (let i = 0, m = Math.min(24 >> fx.thrift, this.lit.length); i < m; i++) { const e = this.lit[i]; L.small(e.x - ox, e.y - 10 - oy, 34, 'fire', 0.5); }
+      for (const h of run.hostile) if (h.kind === 'hymn') L.add(h.x - ox, h.y - aloft(h) - oy, 26, 'rose', 0.5); else if (h.kind === 'mark') L.add(h.x - ox, h.y - oy, h.r * 1.7, 'rose', 0.4 + 0.6 * clamp(h.t / h.wait, 0, 1));
+      if (run.boss && !run.boss.hidden) { L.add(run.boss.x - ox, run.boss.y - oy - 90, 170, 'lamp', run.boss.state === 'vigil' ? 0.9 : 0.5); belfry.beamLight(L, run.boss, ox, oy); }
       fx.light(L, ox, oy);
-      for (const h of run.hostile) if (h.kind === 'hymn') L.add(h.x - ox, h.y - 8 - oy, 26, 'rose', 0.5);
-      if (run.boss && !run.boss.hidden) L.add(run.boss.sx, run.boss.sy - 90, 170, 'lamp', run.boss.state === 'vigil' ? 0.9 : 0.5);
-      L.lay(ctx);
 
+      // ------------------------------------------------ whatever lies on the ground
+      const flat = this.flat;
+      for (let i = 0; i < flat.length; i += 4) SP.draw(ctx, flat[i], 0, flat[i + 1], flat[i + 2], flat[i + 3]);
+      fx.drawPieces(ctx, ox, oy, true);
+      for (const g of run.drops) if (g.kind === 'glass' && g.sx !== undefined) SP.draw(ctx, 'glass' + g.tier, turnOf(g), g.sx, g.sy);
+
+      // ------------------------------------------------ bodies, and the air they stand in
+      for (let i = 0; i < n; i++) this.body(ctx, list[i], time);
+      arms.solid(this, ctx, run, q);
+      fx.drawPieces(ctx, ox, oy, false);
+      if (fx.thrift < 2) fx.haze.paint(haze, ox, oy);
+      fx.glow.paint(glow, ox, oy, rays);
+      fx.paintWaves(glow, rays, ox, oy);
+      this.remains.paint(haze, glow, ox, oy);
+      fx.paintBits(haze, ox, oy, false);
+      weather.fall(rays, ox, oy, hx, hy - 10, lamp);
+      if (run.boss) belfry.beams(glow, rays, run.boss, ox, oy, time);
+      haze.lay(ctx);
+      weather.mistOver(ctx, W, H, ox, oy);
+      L.lay(ctx);
       if (morning > 0) this.daybreak(ctx, W, H, morning, time);
+      rays.lay(ctx, 'lighter');
+      weather.halo(ctx, hx + k.face * 8, hy - 20, lamp);
 
       // ------------------------------------------------ what shines by itself
-      for (const g of run.drops) if (g.kind === 'glass' && g.sx !== undefined && seen(g.x, g.y, 16)) SP.glow(ctx, 'glass' + g.tier, (g.age * 7 + g.t * 6) % 9 < 6 ? g.age * 7 + g.t * 6 : 0, g.sx, g.sy);
+      for (const g of run.drops) if (g.kind === 'glass' && g.sx !== undefined) SP.glow(ctx, 'glass' + g.tier, turnOf(g), g.sx, g.sy);
       for (let i = 0; i < n; i++) this.shine(ctx, list[i], time);
-      this.weaponsHigh(ctx, run, alpha, hx, hy, ox, oy, time);
-      this.hostile(ctx, run, ox, oy, W, H, time);
-      fx.drawBits(ctx, ox, oy, W, H, true);
-      fx.drawHigh(ctx, ox, oy);
+      for (const g of this.ghosts) { ctx.globalAlpha = g.bright * (1 - g.t / 0.26); const x = Math.round(g.x - ox), y = Math.round(g.y - oy); if (g.first) SP.tint(ctx, g.t < 0.07 ? g.first : g.then, g.name, g.frame, x, y, g.flip); else SP.draw(ctx, g.name, g.frame, x, y, g.flip); }
+      ctx.globalAlpha = 1;
+      this.warnings(glow, run, ox, oy, time);
+      arms.water(this, glow, run, q);
+      fx.paintBits(glow, ox, oy, true);
+      glow.lay(ctx);
+      arms.bright(this, ctx, run, q); GT.crew.bright(this, ctx, run, q);
+      this.hostile(ctx, run, ox, oy, time);
+      if (fx.white > 0.02) { // overexposed, so that what is black stays black
+        const g = Math.round(Math.min(0.9, fx.white) * 255);
+        ctx.globalCompositeOperation = 'color-dodge';
+        ctx.fillStyle = `rgb(${g},${Math.round(g * 0.96)},${Math.round(g * 0.86)})`;
+        ctx.fillRect(0, 0, W, H);
+        ctx.globalCompositeOperation = 'source-over';
+      }
       this.barsFor(ctx, run, hx, hy);
       fx.drawNumbers(ctx, ox, oy);
 
+      // ------------------------------------------------ the edges of the picture
       if (morning < 1) { ctx.globalAlpha = 0.6 * (1 - morning); ctx.drawImage(this.corners, 0, 0); ctx.globalAlpha = 1; }
+      if (this.gloom > 0) { ctx.globalAlpha = Math.min(0.9, this.gloom); ctx.drawImage(this.dread, 0, 0); ctx.globalAlpha = 1; }
       const low = run.state === 'play' && k.hp < k.maxHp * 0.3 ? 0.22 + Math.sin(time * 6) * 0.09 : 0, red = Math.max(low, this.sting * 0.8);
       if (red > 0) { ctx.globalAlpha = Math.min(0.36, red); ctx.drawImage(this.hurt, 0, 0); ctx.globalAlpha = 1; }
       this.beyond(ctx, run, ox, oy, time);
-      if (fx.white > 0) { ctx.globalAlpha = Math.min(1, fx.white); ctx.fillStyle = '#fff8e2'; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; }
+    }
+
+    // Everything that stands throws a shadow away from the keeper's lamp, or from lightning, or from the sun.
+    shadows(run, q, reach, morning) {
+      const F = this.floor, { weather: w, items: list } = this, { ox, oy } = q, k = run.keeper, lx = q.hx + k.face * 8, ly = q.hy, storm = w.flash > 0.24 && this.fx.bright;
+      reach *= clamp(1.15 - run.foes.length / 600, 0.62, 1); // in a crowd only those near the lamp are worth it
+      for (let i = 0; i < this.used; i++) {
+        const o = list[i], a = o.a;
+        let x, y, half, tall, wet;
+        if (o.kind === 'foe') { if (a.rise > 0.2 || this.fx.thrift > 1) continue; x = a.sx; y = a.sy; half = a.def.r * 0.8; tall = a.def.eyes * 1.1; wet = a.sink > 0; }
+        else if (o.kind === 'prop') { const s = SP.get(a); if (o.b >= s.ay) continue; x = o.x - ox; y = o.y - oy - 1; half = Math.min(11, s.w * 0.24); tall = s.ay - o.b; wet = o.b > 0; }
+        else if (o.kind === 'boss') { if (a.state === 'dive') continue; x = a.sx; y = a.sy - 4; half = 46; tall = 120; wet = a.sink > 0; }
+        else if (o.kind === 'ship') { x = o.x; y = o.d; half = 22; tall = 20; wet = false; }
+        else if (o.kind === 'keeper' && (storm || morning > 0)) { x = o.x; y = o.d; half = 6; tall = 30; wet = o.b > 0; }
+        else continue;
+        const thin = wet ? 0.4 : 1;
+        if (morning > 0) { F.cast(x, y, half, -0.86, 0.5, tall * 1.7, morning * 0.9 * thin); continue; }
+        if (storm) { const dx = x + ox - w.from[0], dy = y + oy - w.from[1], d = Math.hypot(dx, dy) || 1; F.cast(x, y, half, dx / d, dy / d, tall * 1.5, 0.95 * thin); continue; }
+        if (o.kind === 'ship') continue;
+        const dx = x - lx, dy = y - ly, d = Math.hypot(dx, dy);
+        if (d < 9 || d > reach) continue;
+        F.cast(x, y, half, dx / d, dy / d, Math.min(o.kind === 'boss' ? 110 : 64, tall * (0.34 + d / 74)), (1.05 - d / reach) * thin);
+      }
     }
 
     // Everything was painted for the night, so the sun has to do more than lift the dark:
@@ -414,22 +355,30 @@
       ctx.globalCompositeOperation = 'source-over';
     }
 
-    // Where something is about to happen, always in coral.
-    warnings(ctx, run, ox, oy, time) {
-      ctx.fillStyle = '#e8705c';
+    // Where something is about to happen, always in coral, and always over the dark.
+    warnings(sheet, run, ox, oy, time) {
+      const { W, H, pixels } = sheet, dot = (x, y, w, h, c) => { for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) sheet.dot(x + i, y + j, c); };
       for (const e of run.foes) {
-        if (e.state !== 'coil' || e.hp <= 0 || e.stun > 0) continue;
+        if (e.state !== 'coil' || e.hp <= 0 || e.stun > 0 || e.dx === undefined && e.sx === undefined) continue;
         const x = Math.round(e.x - ox), y = Math.round(e.y - oy);
         if (e.def.brain === 'stomp') {
-          ctx.globalAlpha = 0.35 + 0.3 * clamp(e.t, 0, 1);
-          for (let i = 0; i < 40; i++) { const a = (i / 40) * TAU + time * 0.4; ctx.fillRect(Math.round(x + Math.cos(a) * 112), Math.round(y + Math.sin(a) * 112), 3, 2); }
+          const k = clamp(e.t / 0.95, 0, 1);
+          for (let i = 0; i < 44; i++) { const a = (i / 44) * TAU + time * 0.5; dot(Math.round(x + Math.cos(a) * 112), Math.round(y + Math.sin(a) * 112), 3, 2, i / 44 < k ? CORAL_LIT : CORAL); }
         } else {
-          ctx.globalAlpha = 0.75;
           const len = e.def.elite ? 170 : 120, slide = (time * 60) % 9;
-          for (let r = 18 + slide; r < len; r += 9) ctx.fillRect(Math.round(x + e.ax * r) - 1, Math.round(y + e.ay * r) - 1, 3, 2);
+          for (let r = 18 + slide; r < len; r += 9) { const px = Math.round(x + e.ax * r), py = Math.round(y + e.ay * r); dot(px - 1, py - 1, 3, 2, CORAL); dot(px, py, 1, 1, CORAL_LIT); }
         }
       }
-      ctx.globalAlpha = 1;
+      for (const h of run.hostile) {
+        const x = Math.round(h.x - ox), y = Math.round(h.y - oy);
+        if (h.kind === 'mark') { // the edge of it; what is inside is painted on the ground
+          const n = Math.round(h.r * 1.5), spin = Math.floor(time * 9);
+          for (let i = 0; i < n * 2; i++) if (((i + spin) & 7) < 5) { const a = (i / n) * Math.PI; dot(Math.round(x + Math.cos(a) * h.r), Math.round(y + Math.sin(a) * h.r * 0.86), 2, 2, CORAL_LIT); }
+        } else if (h.kind === 'spike' && !h.up && h.t > h.wait - 0.42) {
+          const k = clamp((h.t - h.wait + 0.42) / 0.42, 0, 1);
+          for (let j = -3; j <= 3; j++) { const half = Math.round(8 * k * Math.sqrt(Math.max(0, 1 - (j * j) / 12))); for (let i = -half; i <= half; i++) if (Math.abs(i) === half || ((i + j) & 1) === 0) sheet.dot(x + i, y + j, k > 0.7 ? CORAL_LIT : CORAL); }
+        }
+      }
     }
 
     // One body, in painter's order.
@@ -437,257 +386,82 @@
       const a = o.a;
       switch (o.kind) {
         case 'prop': {
-          const s = SP.get(o.a), x = o.x - this.ox, y = o.y - this.oy;
-          if (o.b >= s.ay) return;
-          SP.draw(ctx, o.a, o.d || 0, x, y, o.c, o.b);
+          const s = SP.get(a);
+          if (o.b < s.ay) SP.draw(ctx, a, o.d, o.x - this.ox, o.y - this.oy, o.c, o.b);
           return;
         }
         case 'find': SP.draw(ctx, a.kind, a.age * 8, o.x, o.d); return;
         case 'foe': {
-          look(a);
+          const p = blows.look(a), d = a.def, flip = a.face < 0;
           let x = a.sx, y = a.sy;
-          if (a.def.floats) y -= a.def.floats + Math.round(Math.sin(a.anim * 4.2 + a.wander) * 2);
-          if (a.def.brain === 'stomp' && a.state === 'coil') y -= Math.round(Math.sin(clamp(a.t / 0.95, 0, 1) * Math.PI) * 9);
-          if (a.state === 'coil' && !a.def.boss) x += ((time * 30) | 0) & 1;
-          const flip = a.face < 0;
+          if (d.floats) y -= d.floats + Math.round(Math.sin(a.anim * 4.2 + a.wander) * 2);
+          if (d.brain === 'stomp' && a.state === 'coil') y -= Math.round(Math.sin(clamp(a.t / 0.95, 0, 1) * Math.PI) * 9);
+          if (a.state === 'coil') x += ((time * 30) | 0) & 1;
           a.dx = x; a.dy = y;
-          SP.draw(ctx, pic, frame, x, y, flip, a.sink);
-          if (a.burnT > 0) SP.draw(ctx, 'flame', time * 12 + a.id, x + ((a.id % 7) - 3), y - Math.round(a.def.eyes * 0.35));
-          if (a.stun > 0 && !a.def.boss) { ctx.fillStyle = '#ffe58a'; for (let i = 0; i < 3; i++) { const g = time * 6 + i * 2.1; ctx.fillRect(Math.round(x + Math.cos(g) * 8), Math.round(y - a.def.eyes - 9 + Math.sin(g) * 3), 2, 1); } }
+          SP.draw(ctx, p.name, p.frame, x, y, flip, a.sink, blows.coat(a));
+          blows.ail(ctx, a, p.name, p.frame, x, y, flip, time);
           return;
         }
         case 'keeper': {
-          const sink = o.b, run = a.moving && a.dash <= 0;
-          const name = a.dash > 0 ? 'hero.dash' : run ? 'hero.run' : 'hero.idle', f = run ? a.anim * 13 : time * 5;
-          if (a.flash > 0.12) { SP.flash(ctx, name, f, o.x, o.d, a.face < 0, sink); return; }
+          const pose = stance(a, time);
           // Untouchable for a moment: she flickers, but never quite vanishes.
-          if (a.safe > 0 && a.dash <= 0 && ((time * 20) | 0) & 1 && a.hp > 0) ctx.globalAlpha = 0.5;
-          SP.draw(ctx, name, f, o.x, o.d, a.face < 0, sink);
+          if (a.safe > 0 && a.dash <= 0 && a.flash <= 0 && ((time * 20) | 0) & 1 && a.hp > 0) ctx.globalAlpha = 0.5;
+          SP.draw(ctx, pose[0], pose[1], o.x, o.d, a.face < 0, o.b);
           ctx.globalAlpha = 1;
           return;
         }
-        case 'boss': this.belfry(ctx, a, time, 0); return;
-        case 'fallen': {
-          // It goes down through a pit of its own, and the shore closes over it.
-          const sink = Math.floor(smooth((a.t - 0.5) / 3) * 190), open = smooth(a.t / 0.6) * (1 - smooth((a.t - 2.7) / 1.1)), low = Math.min(12, sink), mid = o.x + (a.flip ? 19 : -19);
-          if (open > 0.05) { ctx.fillStyle = '#060c12'; S.disc(ctx, mid, o.d - 2, 58 * open, 19 * open); }
-          if (sink < 190) SP.boss(ctx, 'hurt.tuck', Math.min(2, a.t * 3), o.x + (a.t < 3 ? ((time * 34) | 0) & 1 : 0), o.d + low, a.flip, '', sink - low);
-          if (open > 0.05) for (let i = 0; i <= 26; i++) {
-            const q = (i / 26) * Math.PI, r = hash(i, 5, 9), w = 6 + ((r * 5) | 0), up = Math.round((5 + r * 6) * open + (((time * 14 + i * 5) | 0) % 3 ? 0 : 1)), x = Math.round(mid + Math.cos(q) * 56 * open) - (w >> 1), y = Math.round(o.d - 1 + Math.sin(q) * 18 * open);
-            ctx.fillStyle = a.tones[0]; ctx.fillRect(x - 1, y - up + 2, w + 2, up);
-            ctx.fillStyle = a.tones[1]; ctx.fillRect(x, y - up, w, up - 1);
-            ctx.fillStyle = a.tones[2]; ctx.fillRect(x + 1, y - up, w - 3, 1);
-          }
-          return;
-        }
+        case 'boss': belfry.draw(ctx, a, time, false); return;
+        case 'fallen': belfry.drawFallen(ctx, a, o.x, o.d, time, false); return;
         case 'spike': SP.draw(ctx, 'spike', Math.min(6, ((a.t - a.wait) / 0.5) * 7), o.x, o.d); return;
         case 'ship': {
-          const bob = Math.round(Math.sin(a.t * 9) * 1.5);
           SP.draw(ctx, 'shadow60', 0, o.x, o.d + 4);
-          SP.draw(ctx, 'prop.boat', 0, o.x, o.d + 4 + bob, a.vx < 0);
-          for (let i = 0; i < 5; i++) SP.draw(ctx, 'flame', time * 12 + i * 3, o.x - 20 + i * 10, o.d - 8 + bob + (i & 1) * 3);
+          SP.draw(ctx, 'prop.boat', 0, o.x, o.d + 4 + Math.round(Math.sin(a.t * 9) * 1.5), a.vx < 0);
         }
       }
     }
 
-    // The same bodies again, but only what gives off light.
+    // The same bodies again, but only what gives off light, and the moment of a blow.
     shine(ctx, o, time) {
       const a = o.a;
       switch (o.kind) {
-        case 'prop': if (o.a === 'prop.candles' && o.b < 14) SP.glow(ctx, o.a, o.d, o.x - this.ox, o.y - this.oy, o.c, o.b); return;
+        case 'prop': if (a === 'prop.candles' && o.b < 14) SP.glow(ctx, a, o.d, o.x - this.ox, o.y - this.oy, o.c, o.b); return;
         case 'find': SP.glow(ctx, a.kind, a.age * 8, o.x, o.d); return;
-        case 'foe':
-          look(a);
-          SP.glow(ctx, pic, frame, a.dx, a.dy, a.face < 0, a.sink);
-          if (a.flash > 0.03) { ctx.globalAlpha = a.def.r > 12 ? 0.42 : 0.8; SP.flash(ctx, pic, frame, a.dx, a.dy, a.face < 0, a.sink); ctx.globalAlpha = 1; }
-          if (a.burnT > 0) SP.glow(ctx, 'flame', time * 12 + a.id, a.dx + ((a.id % 7) - 3), a.dy - Math.round(a.def.eyes * 0.35));
+        case 'foe': {
+          const p = blows.look(a);
+          SP.glow(ctx, p.name, p.frame, a.dx, a.dy, a.face < 0, a.sink);
+          blows.flash(ctx, a, p.name, p.frame, a.dx, a.dy, a.face < 0);
           return;
+        }
         case 'keeper': {
-          const run = a.moving && a.dash <= 0;
-          if (a.hp > 0) SP.glow(ctx, a.dash > 0 ? 'hero.dash' : run ? 'hero.run' : 'hero.idle', run ? a.anim * 13 : time * 5, o.x, o.d, a.face < 0, o.b);
+          const pose = stance(a, time), over = this.run.state === 'dying' || this.run.state === 'dead';
+          if (a.hp > 0) SP.glow(ctx, pose[0], pose[1], o.x, o.d, a.face < 0, o.b);
+          if (over ? (this.run.outro || 0) < 0.12 : a.flash > 0.03) { // struck
+            const first = over || a.flash > 0.17;
+            SP.draw(ctx, pose[0], pose[1], o.x, o.d, a.face < 0, o.b);
+            ctx.globalCompositeOperation = 'lighter';
+            if (first) { SP.draw(ctx, pose[0], pose[1], o.x, o.d, a.face < 0, o.b); ctx.globalAlpha = 0.34; SP.tint(ctx, 'white', pose[0], pose[1], o.x, o.d, a.face < 0, o.b); }
+            ctx.globalAlpha = 0.32; SP.tint(ctx, 'blood', pose[0], pose[1], o.x, o.d, a.face < 0, o.b);
+            ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+          }
           return;
         }
-        case 'boss': this.belfry(ctx, a, time, 1); return;
-        case 'ship': for (let i = 0; i < 5; i++) SP.glow(ctx, 'flame', time * 12 + i * 3, o.x - 20 + i * 10, o.d - 8 + Math.round(Math.sin(a.t * 9) * 1.5) + (i & 1) * 3);
+        case 'boss': belfry.draw(ctx, a, time, true); return;
+        case 'fallen': belfry.drawFallen(ctx, a, o.x, o.d, time, true);
       }
     }
 
-    belfry(ctx, e, time, layer) {
-      const p = e.phase || 0, up = 0.86 / (1 + p * 0.12);
-      let name = 'walk', f = e.anim * 8 * (1 + p * 0.2), sink = 0, x = e.sx, y = e.sy;
-      if (e.state === 'slam') { name = 'slam'; const q = e.t - up; f = q < 0 ? Math.min(2, (e.t / up) * 3.4) : q < 0.05 ? 3 : q < 0.2 ? 4 : q < 0.38 ? 5 : 6; if (q < 0 && q > -0.3) x += ((time * 40) | 0) & 1; if (q >= 0.05 && q < 0.2) y += 2; }
-      else if (e.state === 'toll' || e.state === 'call') { name = 'toll'; f = e.t * 11; }
-      else if (e.state === 'reel') { name = 'toll'; f = e.t * 18; x += ((time * 40) | 0) % 3 - 1; }
-      else if (e.state === 'dive') {
-        name = 'tuck';
-        if (e.done < 2) { f = Math.min(2, e.t * 8); sink = Math.floor(smooth((e.t - 0.3) / 0.4) * 188); } else { const q = e.t - e.up; f = q < 0.5 ? 2 : q < 0.65 ? 1 : 0; sink = Math.floor((1 - outCubic(q / 0.22)) * 188); }
-      } else if (e.state === 'vigil') { if (e.t < 0.6) { name = 'tuck'; f = Math.min(2, e.t * 5); } else if (e.t > 7.2) { name = 'tuck'; f = 2 - Math.min(2, (e.t - 7.2) * 5); } else { name = 'vigil'; f = e.t * 7; } }
-      if (p >= 2) name = 'hurt.' + name;
-      const flip = e.face < 0;
-      SP.boss(ctx, name, f, x, y, flip, layer ? 'glow' : '', sink);
-      if (e.flash > 0.04 && layer === 1) { ctx.globalAlpha = 0.2; SP.boss(ctx, name, f, x, y, flip, 'flash', sink); ctx.globalAlpha = 1; }
-      e.top = y - 150 + sink;
-    }
-
-    // ------------------------------------------------ weapons
-
-    weaponsLow(ctx, run, alpha, hx, hy, ox, oy, time, L) {
-      for (const w of run.weapons) {
-        if (w.id === 'storm' && w.cloud) { const c = w.cloud, x = lerp(c.px, c.x, alpha) - ox, y = lerp(c.py, c.y, alpha) - oy; ctx.globalAlpha = 0.34; ctx.fillStyle = '#0a0813'; S.disc(ctx, x, y, c.r, c.r * 0.6); ctx.globalAlpha = 1; }
-        if (w.id === 'gull' && w.birds) for (const b of w.birds) { ctx.globalAlpha = 0.7; SP.draw(ctx, w.form === 1 ? 'shadow40' : 'shadow12', 0, Math.round(lerp(b.px, b.x, alpha) - ox), Math.round(lerp(b.py, b.y, alpha) - oy) + (w.form === 1 ? 26 : 16)); ctx.globalAlpha = 1; }
-        if (w.id === 'lamp' && run.state !== 'dying' && run.state !== 'dead') {
-          const c = w.form === 2 ? 'brine' : w.form === 1 ? 'white' : 'lamp', a0 = w.pa === undefined ? w.angle : w.pa + turn(w.pa, w.angle) * alpha;
-          for (let i = 0; i < w.s.count; i++) {
-            const a = a0 + (i * TAU) / w.s.count, half = w.s.arc / 2;
-            S.poly(L.shape(c, 0.4), S.wedge(hx, hy - 6, a, half * 1.25, w.reach * 1.04, 6), 0, this.stage.H);
-            S.poly(L.shape(c, 0.4), S.wedge(hx, hy - 6, a, half * 0.7, w.reach * 0.92, 6), 0, this.stage.H);
-          }
-        }
-      }
-      for (const z of run.zones) if (z.kind === 'fire') L.add(z.x - ox, z.y - 4 - oy, z.r * 3, 'fire', 0.32 * Math.min(1, (z.life - z.t) * 3));
-    }
-
-    weaponsMid(ctx, run, alpha, hx, hy, ox, oy, time, L) {
-      const rope = (x, y, colour) => { ctx.fillStyle = colour; const dx = x - hx, dy = y - (hy - 10), n = Math.max(1, Math.round(Math.hypot(dx, dy) / 4)); for (let i = 1; i < n; i++) { const t = i / n; ctx.fillRect(Math.round(hx + dx * t), Math.round(hy - 10 + dy * t + Math.sin(t * Math.PI) * 5), 2, 1); } };
-      for (const s of run.shots) {
-        const x = Math.round(lerp(s.px, s.x, alpha) - ox), y = Math.round(lerp(s.py, s.y, alpha) - oy);
-        if (s.kind === 'harpoon') {
-          rope(x, y, s.w.form === 2 ? '#7350b0' : '#a08d72');
-          SP.draw(ctx, 'shot.harpoon', Math.round((mod(s.a, TAU) / TAU) * 32), x, y);
-          if (s.w.form === 2) L.add(x, y, 40, 'violet', 0.6);
-        } else if (s.kind === 'keg') {
-          SP.draw(ctx, 'shadow18', 0, x, y + 4);
-          SP.draw(ctx, 'shot.keg', s.t * 26, x, Math.round(y - s.z));
-          L.add(x, y - s.z, 34, 'fire', 0.7);
-        } else if (s.kind === 'lance') L.add(x, y, 64, 'white', 0.8);
-        else if (s.kind === 'ship') L.add(x, y - 10, 110, 'fire', 0.95);
-        else if (s.kind === 'wisp' || s.kind === 'hatchling') L.add(x, y, 28, s.kind === 'wisp' ? 'brine' : 'violet', 0.5);
-      }
-      for (const w of run.weapons) {
-        if (w.id === 'anchor' && w.swing > 0) {
-          const a0 = w.pa === undefined ? w.angle : w.pa + turn(w.pa, w.angle) * alpha, dir = w.form === 1 ? 1 : w.dir;
-          for (let i = 0; i < w.arms; i++) {
-            const a = a0 + (i * TAU) / w.arms, x = Math.round(hx + Math.cos(a) * w.reach), y = Math.round(hy - 6 + Math.sin(a) * w.reach);
-            ctx.fillStyle = w.form === 1 ? '#f0a63c' : w.form === 2 ? '#7350b0' : '#6c818a';
-            const n = Math.floor(w.reach / 6);
-            for (let j = 1; j < n; j++) { const t = j / n; ctx.fillRect(Math.round(hx + (x - hx) * t) - 1, Math.round(hy - 8 + (y - hy + 8) * t) - 1, j & 1 ? 3 : 2, j & 1 ? 2 : 3); }
-            SP.draw(ctx, 'shot.anchor', Math.round((mod(a, TAU) / TAU) * 32), x, y);
-            L.add(x, y, w.form === 1 ? 80 : 40, w.form === 2 ? 'violet' : w.form === 1 ? 'fire' : 'white', w.form ? 0.9 : 0.35);
-          }
-          w.drawA = a0; w.drawDir = dir;
-        }
-        if (w.id === 'jelly' && w.pos) for (let i = 0; i < w.pos.length; i++) { const b = w.pos[i]; if (b) L.add(lerp(b.px, b.x, alpha) - ox, lerp(b.py, b.y, alpha) - oy, 34, ['brine', 'lamp', 'violet'][w.form], 0.55); }
-        if (w.id === 'gull' && w.form === 1 && w.birds && w.birds[0]) L.add(w.birds[0].x - ox, w.birds[0].y - oy, 120, 'white', 0.7);
-        if (w.id === 'undertow' && w.form === 1) L.add(hx, hy, w.s.area * run.mods.area * 1.5, 'lamp', 0.5);
-      }
-      if (run.boss && run.boss.state === 'vigil' && run.boss.beams) this.beams(L, run.boss, ox, oy, true);
-    }
-
-    weaponsHigh(ctx, run, alpha, hx, hy, ox, oy, time) {
-      const H = this.stage.H;
-      for (const z of run.zones) {
-        if (z.kind === 'fire') {
-          const n = z.w.id === 'keg' ? 3 : 2, x = Math.round(z.x - ox), y = Math.round(z.y - oy), s = z.life - z.t < 0.3 ? 9 : 0;
-          for (let i = 0; i < n; i++) SP.glow(ctx, 'flame', time * 12 + i * 3 + z.x, x + Math.round((i - (n - 1) / 2) * 8), y + ((i * 5) % 7) - 1, i & 1, s);
-        } else if (z.kind === 'pool' && z.w.form === 1) {
-          const c = swirl(z.r, 1)[mod(Math.floor(time * 11), 8)];
-          ctx.globalCompositeOperation = 'lighter';
-          ctx.globalAlpha = 0.6;
-          ctx.drawImage(c, hx - (c.width >> 1), hy - (c.height >> 1));
-          ctx.globalAlpha = 1;
-          ctx.globalCompositeOperation = 'source-over';
-        }
-      }
-      for (const w of run.weapons) {
-        if (w.id === 'lamp' && run.state !== 'dying' && run.state !== 'dead') {
-          const a0 = w.pa === undefined ? w.angle : w.pa + turn(w.pa, w.angle) * alpha, half = w.s.arc / 2;
-          const c = w.form === 2 ? ['#1c7a6c', '#3cb592', '#83e6b8'] : w.form === 1 ? ['#a5641f', '#e6a934', '#fff4bf'] : ['#7a431a', '#bd7f25', '#ffe58a'];
-          ctx.globalCompositeOperation = 'lighter';
-          for (let i = 0; i < w.s.count; i++) {
-            const a = a0 + (i * TAU) / w.s.count;
-            ctx.globalAlpha = 0.3; ctx.fillStyle = c[0]; S.poly(ctx, S.wedge(hx, hy - 6, a, half, w.reach, 8), 0, H);
-            ctx.globalAlpha = 0.3; ctx.fillStyle = c[1]; S.poly(ctx, S.wedge(hx, hy - 6, a, half * 0.62, w.reach * 0.9, 8), 0, H);
-            ctx.globalAlpha = 0.34; ctx.fillStyle = c[2]; S.poly(ctx, S.wedge(hx, hy - 6, a, half * 0.24, w.reach * 0.76, 8), 0, H);
-          }
-          ctx.globalAlpha = 1;
-          ctx.globalCompositeOperation = 'source-over';
-        } else if (w.id === 'anchor' && w.swing > 0) {
-          // The path it has just cut through the air
-          const c = w.form === 1 ? ['#c4502a', '#fbd36c'] : w.form === 2 ? ['#4a3079', '#a585e0'] : ['#41525c', '#dce8df'];
-          ctx.globalCompositeOperation = 'lighter';
-          for (let i = 0; i < w.arms; i++) for (const [wide, back, col, al] of [[w.size * 0.9, 1.25, c[0], 0.5], [w.size * 0.42, 0.85, c[1], 0.42]]) {
-            const a = w.drawA + (i * TAU) / w.arms, p = [], m = 9;
-            for (let j = 0; j <= m; j++) { const t = j / m, g = a - w.drawDir * back * t, r = w.reach + wide * (1 - t) * 0.9; p.push(hx + Math.cos(g) * r, hy - 6 + Math.sin(g) * r); }
-            for (let j = m; j >= 0; j--) { const t = j / m, g = a - w.drawDir * back * t, r = w.reach - wide * (1 - t) * 0.9; p.push(hx + Math.cos(g) * r, hy - 6 + Math.sin(g) * r); }
-            ctx.globalAlpha = al; ctx.fillStyle = col; S.poly(ctx, p, 0, H);
-          }
-          ctx.globalAlpha = 1;
-          ctx.globalCompositeOperation = 'source-over';
-          if (w.form === 1) for (let i = 0; i < w.arms; i++) { const a = w.drawA + (i * TAU) / w.arms; ctx.globalAlpha = 0.5; SP.flash(ctx, 'shot.anchor', Math.round((mod(a, TAU) / TAU) * 32), Math.round(hx + Math.cos(a) * w.reach), Math.round(hy - 6 + Math.sin(a) * w.reach)); ctx.globalAlpha = 1; }
-        } else if (w.id === 'jelly' && w.pos) {
-          for (let i = 0; i < w.pos.length; i++) { const b = w.pos[i]; if (!b) continue; const x = Math.round(lerp(b.px, b.x, alpha) - ox), y = Math.round(lerp(b.py, b.y, alpha) - oy); SP.draw(ctx, 'shot.jelly' + w.form, time * 8 + i * 2, x, y); }
-        } else if (w.id === 'gull' && w.birds) {
-          const name = w.form === 1 ? 'shot.albatross' : w.form === 2 ? 'shot.crow' : 'shot.gull';
-          for (const b of w.birds) { const d = mod(Math.round((Math.atan2(b.vy, b.vx) / TAU) * 16), 16); SP.draw(ctx, name, d * 4 + mod(Math.floor(time * (w.form === 1 ? 6 : 12) + b.x * 0.02), 4), Math.round(lerp(b.px, b.x, alpha) - ox), Math.round(lerp(b.py, b.y, alpha) - oy)); }
-        } else if (w.id === 'storm' && w.cloud) {
-          const c = w.cloud;
-          SP.draw(ctx, 'cloud', time * 3, Math.round(lerp(c.px, c.x, alpha) - ox), Math.round(lerp(c.py, c.y, alpha) - oy) - 66);
-        }
-      }
-      for (const s of run.shots) {
-        const x = Math.round(lerp(s.px, s.x, alpha) - ox), y = Math.round(lerp(s.py, s.y, alpha) - oy);
-        if (s.kind === 'lance') {
-          const c = Math.cos(s.a), q = Math.sin(s.a);
-          ctx.fillStyle = '#f0a63c'; S.line(ctx, x - c * 46, y - q * 46, x, y, 5);
-          ctx.fillStyle = '#ffe58a'; S.line(ctx, x - c * 40, y - q * 40, x + c * 6, y + q * 6, 3);
-          ctx.fillStyle = '#ffffff'; S.line(ctx, x - c * 26, y - q * 26, x + c * 10, y + q * 10, 1);
-        } else if (s.kind === 'dart') {
-          const c = Math.cos(s.a), q = Math.sin(s.a);
-          ctx.fillStyle = '#ffe58a'; S.line(ctx, x - c * 12, y - q * 12, x, y, 3);
-          ctx.fillStyle = '#ffffff'; S.line(ctx, x - c * 7, y - q * 7, x + c * 3, y + q * 3, 1);
-        } else if (s.kind === 'wisp') {
-          const c = Math.hypot(s.vx, s.vy) || 1;
-          ctx.fillStyle = '#1c7a6c'; S.line(ctx, x - (s.vx / c) * 11, y - (s.vy / c) * 11, x, y, 2);
-          ctx.fillStyle = '#83e6b8'; ctx.fillRect(x - 2, y - 2, 4, 4);
-          ctx.fillStyle = '#ffffff'; ctx.fillRect(x - 1, y - 1, 2, 2);
-        } else if (s.kind === 'hatchling') SP.draw(ctx, 'shot.jelly2', s.t * 9, x, y);
-        else if (s.kind === 'keg') { ctx.fillStyle = ((time * 30) | 0) & 1 ? '#ffffff' : '#fbdb74'; ctx.fillRect(x + 2, Math.round(y - s.z) - 10, 3, 3); }
-        else if (s.kind === 'harpoon' && s.w.form === 2) SP.glow(ctx, 'shot.harpoon', Math.round((mod(s.a, TAU) / TAU) * 32), x, y);
-      }
-    }
-
-    beams(target, e, ox, oy, asLight) {
-      const x = e.x - ox, y = e.y - 10 - oy, len = GT.BOSS_BEAM.length, half = GT.BOSS_BEAM.half, warm = 1.1, H = this.stage.H;
-      const live = e.t > warm && e.t < 7.2, colours = ['#f7da7e', '#f79c79', '#83e6b8', '#a585e0'], lit = ['lamp', 'rose', 'brine', 'violet'];
-      const bar = (a, w) => { const c = Math.cos(a), s = Math.sin(a); return [x + c * 30 - s * w * 0.6, y + s * 30 + c * w * 0.6, x + c * len - s * w, y + s * len + c * w, x + c * len + s * w, y + s * len - c * w, x + c * 30 + s * w * 0.6, y + s * 30 - c * w * 0.6]; };
-      for (let i = 0; i < e.beams; i++) {
-        const a = e.beamA + (i * TAU) / e.beams;
-        if (asLight) { S.poly(target.shape(lit[i % 4], live ? 0.9 : 0.3), bar(a, half + 5), 0, H); continue; }
-        if (!live) { target.globalAlpha = 0.8; target.fillStyle = '#e8705c'; S.line(target, x + Math.cos(a) * 34, y + Math.sin(a) * 34, x + Math.cos(a) * len, y + Math.sin(a) * len, 1); continue; }
-        target.globalAlpha = 0.55; target.fillStyle = colours[i % 4]; S.poly(target, bar(a, half), 0, H);
-        target.globalAlpha = 0.9; target.fillStyle = '#fffbe6'; S.poly(target, bar(a, half * 0.4), 0, H);
-      }
-      if (!asLight) target.globalAlpha = 1;
-    }
-
-    // Things thrown at the keeper. Always drawn last, so they are never lost in the glare.
-    hostile(ctx, run, ox, oy, W, H, time) {
-      if (run.boss && run.boss.state === 'vigil' && run.boss.beams) this.beams(ctx, run.boss, ox, oy, false);
+    // Things sent at the keeper. Always drawn last, so that they are never lost in the glare.
+    hostile(ctx, run, ox, oy, time) {
+      const { threat } = this;
+      let walls = false;
       for (const h of run.hostile) {
-        const x = Math.round(h.x - ox), y = Math.round(h.y - oy);
-        if (h.kind === 'hymn') SP.draw(ctx, 'shot.hymn', h.t * 11, x, y - 8);
-        else if (h.kind === 'ring') {
-          const spans = [];
-          if (h.gaps) { const g = h.gaps.map((a) => mod(a, TAU)).sort((a, b) => a - b); g.forEach((a, i) => spans.push([a + h.gapW, (i + 1 < g.length ? g[i + 1] : g[0] + TAU) - h.gapW])); } else spans.push([0, TAU]);
-          const fade = h.r > h.max * 0.86 ? 0.55 : 1;
-          ctx.globalAlpha = fade;
-          for (const [a, b] of spans) {
-            ctx.fillStyle = h.gaps ? '#c4502a' : '#6e3a1f'; S.arc(ctx, x, y, h.r - 3, 4, a, b, W, H);
-            ctx.fillStyle = h.gaps ? '#fbd36c' : '#c9a468'; S.arc(ctx, x, y, h.r, 4, a, b, W, H);
-          }
-          ctx.globalAlpha = 1;
-        }
+        if (h.kind !== 'ring') continue;
+        if (!walls) { walls = true; threat.begin(); }
+        if (h.gaps) GT.walls.sound(threat, h.x, h.y, h.r, h.gaps, h.gapW, h.r > h.max * 0.86, GT.walls.TAIL, time, ox, oy);
+        else GT.walls.quake(threat, h.x, h.y, h.r, h.r / h.max, (x, y) => this.fx.wet(x, y), time, ox, oy);
       }
+      if (walls) threat.lay(ctx);
+      for (const h of run.hostile) if (h.kind === 'hymn') SP.draw(ctx, 'shot.hymn', h.t * 11, Math.round(h.x - ox), Math.round(h.y - oy - aloft(h)));
     }
 
     // Points the way to pearls and to Old Belfry when they are out of sight.
@@ -725,6 +499,10 @@
       ctx.fillStyle = c >= 1 ? '#fff4bf' : '#a5641f'; ctx.fillRect(x, y + 4, Math.round(26 * clamp(c, 0, 1)), 2);
     }
   }
+  // A note leaves the singer's mouth and has come down to the keeper's height a moment later.
+  const aloft = (h) => 8 + Math.max(0, h.by.eyes * 0.9 - 8) * Math.pow(Math.max(0, 1 - h.t / 0.32), 2);
+  const stance = (k, time) => (k.dash > 0 ? ['hero.dash', 0] : k.moving ? ['hero.run', k.anim * 13] : ['hero.idle', time * 5]);
+  const turnOf = (g) => { const f = g.age * 7 + g.t * 6; return f % 9 < 6 ? f : 0; }; // a shard glints, then lies still for a moment
   const byY = (a, b) => a.y - b.y;
 
   GT.View = View;

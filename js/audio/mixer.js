@@ -8,7 +8,8 @@
   let ctx = null, out = null, effects = null, music = null, veil = null, room = null;
   let volume = { music: 0.6, sound: 0.8 };
   const sounds = new Map(), instruments = new Map(), lastAt = new Map();
-  let waves = null, live = 0, resting = false;
+  const beds = { sea: { buffer: null, g: null }, rain: { buffer: null, g: null } }; // what goes on all night long
+  let live = 0, resting = false;
 
   // ------------------------------------------------------------- setting up
 
@@ -19,7 +20,7 @@
     const jobs = [];
     for (const [name, [secs, , make]] of Object.entries(GT.synth.recipes)) jobs.push(() => GT.synth.render(secs, 1, make).then((b) => sounds.set(name, b)));
     const parts = Object.entries(GT.score.INSTRUMENTS).map(([name, [note, secs, make]]) => () => GT.synth.render(secs, 1, make).then((b) => instruments.set(name, { note, buffer: b })));
-    jobs.unshift(...parts, () => GT.score.sea().then((b) => { waves = b; }));
+    jobs.unshift(...parts, ...Object.keys(beds).map((name) => () => GT.score[name]().then((b) => { beds[name].buffer = b; })));
     const worker = async () => { while (jobs.length) { const job = jobs.shift(); try { await job(); } catch (e) { /* that one sound stays silent */ } } };
     preparing = Promise.all([worker(), worker(), worker()]);
     return preparing;
@@ -130,7 +131,7 @@
   // ------------------------------------------------------------- music
 
   let piece = null; // { name, bus, bar, next }
-  let wanted = 'menu', afresh = false, bed = null;
+  let wanted = 'menu', afresh = false;
   const mood = { tide: 0, heat: 0 };
 
   function begin(name) {
@@ -149,17 +150,25 @@
     veil.frequency.setTargetAtTime(on ? 620 : 19000, ctx.currentTime, on ? 0.12 : 0.2);
   }
 
+  // rain: how hard it is raining, from 0 to 1
   let choosing = false;
-  function step(dt, run, paused) {
+  function step(dt, run, paused, rain) {
     if (!ctx || ctx.state !== 'running') return;
     const now = ctx.currentTime;
 
-    if (waves && !bed) {
-      bed = { s: ctx.createBufferSource(), g: ctx.createGain() };
-      bed.s.buffer = waves; bed.s.loop = true; bed.g.gain.value = 0;
-      bed.s.connect(bed.g).connect(music); bed.s.start();
+    const ashore = run && wanted === 'night'; // and not in a menu
+    beds.sea.level = ashore ? 0.16 + run.tide.swell * 0.16 : 0.3;
+    beds.rain.level = ashore ? (rain || 0) * 0.3 : 0;
+    for (const bed of Object.values(beds)) {
+      if (!bed.buffer) continue;
+      if (!bed.g) {
+        const s = ctx.createBufferSource();
+        bed.g = ctx.createGain(); bed.g.gain.value = 0;
+        s.buffer = bed.buffer; s.loop = true;
+        s.connect(bed.g).connect(music); s.start();
+      }
+      bed.g.gain.setTargetAtTime(bed.level, now, 1.2);
     }
-    if (bed) bed.g.gain.setTargetAtTime(run && wanted === 'night' ? 0.16 + run.tide.swell * 0.16 : 0.3, now, 1.2);
 
     if (run) {
       const open = !paused && (run.state === 'level' || run.state === 'evolve');

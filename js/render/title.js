@@ -108,7 +108,7 @@
       ctx.globalAlpha = 1;
       ctx.globalCompositeOperation = 'source-over';
       SP.draw(ctx, 'hero.idle', time * 5, k.x, k.y, true);
-      if (seen > 0) { ctx.globalAlpha = seen * 0.3; SP.flash(ctx, 'hero.idle', time * 5, k.x, k.y, true); ctx.globalAlpha = 1; }
+      if (seen > 0) { ctx.globalAlpha = seen * 0.3; SP.tint(ctx, 'white', 'hero.idle', time * 5, k.x, k.y, true); ctx.globalAlpha = 1; }
 
       // ------------------------------------------------ the beam in the air
       const far = ca * 780, drop = (0.045 - sa * 0.03) * 780 * Math.abs(ca), flare = 2 + (7 + 30 * (0.5 + 0.5 * sa)) * 1.7;

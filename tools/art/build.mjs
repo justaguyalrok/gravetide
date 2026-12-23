@@ -11,7 +11,8 @@ import * as T from './things.mjs';
 import { icon, ICONS, CHANGING } from './icons.mjs';
 import { logo } from './logo.mjs';
 import { titleLayers } from './title.mjs';
-import { numerals, ripple, flame, cloud, fang } from './effects.mjs';
+import { numerals, ripple, flame, cloud, fang, FANGS } from './effects.mjs';
+import { PIECES, turned } from './pieces.mjs';
 
 const OUT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'assets');
 const range = (n, f) => Array.from({ length: n }, (_, i) => f(i / n, i));
@@ -62,23 +63,18 @@ add('broth', range(6, (t) => T.broth(t)));
 add('magnet', [T.magnet()]);
 add('flare', range(4, (t) => T.flare(t)));
 
-add('shot.harpoon', range(32, (t) => T.harpoon(t * TAU)));
-add('shot.anchor', range(32, (t) => T.anchorShot(t * TAU)));
+for (const deep of [false, true]) add(deep ? 'shot.hook' : 'shot.harpoon', range(32, (t) => T.harpoon(t * TAU, deep)));
+for (let i = 0; i < 3; i++) add(`shot.anchor${i}`, range(32, (t) => T.anchorShot(t * TAU, i)));
 add('shot.keg', range(16, (t) => T.keg(t * TAU)));
 for (const dark of [false, true]) add(dark ? 'shot.crow' : 'shot.gull', range(16, (g) => range(4, (f) => T.gull(g * TAU, f, dark))).flat());
 add('shot.albatross', range(16, (g) => range(4, (f) => T.albatross(g * TAU, f))).flat());
 for (let i = 0; i < 3; i++) add(`shot.jelly${i}`, range(6, (t) => T.moonjelly(t, i)));
 add('shot.hymn', range(4, (t) => T.hymn(t)));
 foot('spike', range(7, (t, i) => T.spike((i + 0.6) / 7)));
-add('blast', range(9, (t) => T.blast(t, 84)));
-add('blast.cold', range(9, (t) => T.blast(t, 84, true)));
-add('blast.small', range(7, (t) => T.blast(t, 44)));
-add('splash', range(7, (t) => T.splash((t * 7 + 0.5) / 7)), 15, 21);
-for (const w of [12, 18, 26, 40, 60, 110]) { add(`shadow${w}`, [T.shadow(w)]); add(`ripple${w}`, range(4, (t) => ripple(w + 4, t))); }
-foot('flame', range(8, (t) => flame(t)), 7, 2);
+for (const w of [12, 18, 60]) add(`shadow${w}`, [T.shadow(w)]); // under whatever flies; for those who stand on the ground see js/render/floor.js
+add('ripple18', range(4, (t) => ripple(22, t)));
 add('cloud', range(4, (t) => cloud(t)));
-add('fang.up', [fang(false)], 5, 19);
-add('fang.down', [fang(true)], 5, 0);
+FANGS.forEach(([w, h], i) => { add(`fang.up${i}`, [fang(false, i)], w >> 1, h - 1); add(`fang.down${i}`, [fang(true, i)], w >> 1, 0); });
 for (const s of ['plain', 'crit', 'mend', 'hurt']) add(`num.${s}`, numerals(s), 0, 0);
 
 for (const name of ICONS) {
@@ -87,15 +83,28 @@ for (const name of ICONS) {
   add(`mini.${name}`, forms.map((f) => icon(name, 18, f)), 0, 0);
 }
 for (const s of ['dry', 'lit', 'wet']) add(`logo.${s}`, [logo(s)], 0, 0);
+for (const name of Object.keys(PIECES)) add(`bit.${name}`, turned(name));
 
 // ------------------------------------------------------------------ packing
 
+// The part of a sprite that gives off light in any of its frames, as x, y, w, h. For most of them it is a pair of eyes.
+function lit(frames) {
+  let l = Infinity, t = Infinity, r = -1, b = -1;
+  for (const f of frames) if (f.glow) for (let i = 0; i < f.w * f.h; i++) if (f.glow[i * 4 + 3]) { const x = i % f.w, y = (i / f.w) | 0; l = Math.min(l, x); r = Math.max(r, x); t = Math.min(t, y); b = Math.max(b, y); }
+  return r < 0 ? null : [l, t, r - l + 1, b - t + 1];
+}
 function pack(entries, width) {
-  const rects = [];
-  for (const [name, s] of entries) s.frames.forEach((f, i) => {
-    rects.push({ name, i, f, layer: 'f' });
-    if (f.glow) rects.push({ name, i, f, layer: 'g' });
-  });
+  const rects = [], glows = {};
+  for (const [name, s] of entries) {
+    const g = (glows[name] = lit(s.frames));
+    s.frames.forEach((f, i) => {
+      rects.push({ name, i, f, layer: 'f' });
+      if (!g) return;
+      const [l, t, w, h] = g, rgba = new Uint8ClampedArray(w * h * 4);
+      if (f.glow) for (let y = 0; y < h; y++) rgba.set(f.glow.subarray(((t + y) * f.w + l) * 4, ((t + y) * f.w + l + w) * 4), y * w * 4);
+      rects.push({ name, i, f: { w, h, rgba }, layer: 'g' });
+    });
+  }
   rects.sort((a, b) => b.f.h - a.f.h || b.f.w - a.f.w);
   let x = 0, y = 0, row = 0;
   for (const r of rects) {
@@ -105,20 +114,23 @@ function pack(entries, width) {
     row = Math.max(row, r.f.h);
   }
   const H = y + row, img = new Uint8ClampedArray(width * H * 4);
-  for (const { f, x: X, y: Y, layer } of rects) {
-    const src = layer === 'f' ? f.rgba : f.glow;
-    for (let j = 0; j < f.h; j++) img.set(src.subarray(j * f.w * 4, (j + 1) * f.w * 4), ((Y + j) * width + X) * 4);
+  for (const { f, x: X, y: Y } of rects) {
+    for (let j = 0; j < f.h; j++) img.set(f.rgba.subarray(j * f.w * 4, (j + 1) * f.w * 4), ((Y + j) * width + X) * 4);
   }
   const table = {};
   for (const [name, s] of entries) table[name] = { w: s.frames[0].w, h: s.frames[0].h, ax: Math.round(s.ax), ay: Math.round(s.ay), f: [], g: null };
   for (const r of rects) {
     const t = table[r.name];
-    if (r.layer === 'g') { t.g = t.g || []; t.g[r.i] = [r.x, r.y]; } else t.f[r.i] = [r.x, r.y];
+    if (r.layer === 'g') { t.g = t.g || { w: r.f.w, h: r.f.h, ax: t.ax - glows[r.name][0], ay: t.ay - glows[r.name][1], f: [] }; t.g.f[r.i] = [r.x, r.y]; } else t.f[r.i] = [r.x, r.y];
   }
   return { w: width, h: H, png: encodePNG(width, H, img), table };
 }
 
-const main = pack(Object.entries(set), 1536);
+// Whatever walks has a sheet of its own, because the game makes tinted copies of the whole of it:
+// for bodies that are struck, burning, chilled or charred.
+const WALKS = /^(hero|drowned|skitter|brute|chorister|eel|jelly|thief|bosun|oldbrute|choirmaster|matriarch)/;
+const main = pack(Object.entries(set).filter(([name]) => !WALKS.test(name)), 1536);
+const walkers = pack(Object.entries(set).filter(([name]) => WALKS.test(name)), 1024);
 
 const bossSet = {};
 for (const hurt of [false, true]) {
@@ -132,25 +144,58 @@ for (const hurt of [false, true]) {
 }
 const boss = pack(Object.entries(bossSet), BOSS_W * 10 + 10);
 
+// The same bodies once more, as rows of letters. A page opened straight from the disk may show a
+// picture but not read it, and the game has to know every pixel of a body to take it apart.
+//   space, then a letter: that many empty pixels; ! then two letters: so many of one colour; else one pixel
+const letter = (n) => String.fromCharCode(n < 57 ? 35 + n : 36 + n); // everything from # to ~ but the backslash
+function spell(frame, colours) {
+  const n = frame.w * frame.h, d = frame.rgba, at = (i) => (d[i * 4 + 3] ? (d[i * 4] << 16) | (d[i * 4 + 1] << 8) | d[i * 4 + 2] : -1);
+  let out = '';
+  for (let i = 0; i < n;) {
+    const c = at(i);
+    let run = 1;
+    while (run < 90 && i + run < n && at(i + run) === c) run++;
+    if (c < 0) { if (i + run < n) out += ' ' + letter(run); } else {
+      if (!colours.includes(c)) colours.push(c);
+      const l = letter(colours.indexOf(c));
+      out += run > 3 ? '!' + letter(run) + l : l.repeat(run);
+    }
+    i += run;
+  }
+  if (colours.length > 91) throw new Error('too many colours to spell out');
+  return out;
+}
+const bodies = {};
+const take = (name, s) => { const colours = [], f = s.frames.map((a) => spell(a, colours)); bodies[name] = { w: s.frames[0].w, h: s.frames[0].h, ax: Math.round(s.ax), ay: Math.round(s.ay), c: colours.map((c) => c.toString(16).padStart(6, '0')).join(''), f }; };
+for (const [name, s] of Object.entries(set)) if (WALKS.test(name) && !/^hero\.(run|dash)/.test(name)) take(name, s);
+take('belfry', { ...bossSet['hurt.tuck'], frames: bossSet['hurt.tuck'].frames.slice(-1) });
+const bodiesJs = `// Written by tools/art/build.mjs. Do not edit by hand.
+// Every pixel of whatever can die, so that it can come apart: see js/render/remains.js.
+(window.GT = window.GT || {}).bodies = ${JSON.stringify(bodies).replace(/"(w|h|ax|ay|c|f)":/g, '$1:').replace(/\]\},/g, ']},\n  ')};
+`;
+fs.writeFileSync(path.join(OUT, 'bodies.js'), bodiesJs);
+
 const js = (o) => JSON.stringify(o).replace(/"([a-z]+)":/g, '$1:').replace(/\},/g, '},\n  ');
 fs.writeFileSync(path.join(OUT, 'sprites.png'), main.png);
+fs.writeFileSync(path.join(OUT, 'walkers.png'), walkers.png);
 fs.writeFileSync(path.join(OUT, 'boss.png'), boss.png);
 const layers = titleLayers();
 for (const [name, l] of Object.entries(layers.images)) fs.writeFileSync(path.join(OUT, `title-${name}.png`), encodePNG(l.w, l.h, l.rgba));
 // The flame on its own, side by side, for the stylesheet to animate.
 {
-  const f = set.flame.frames, w = f[0].w, h = f[0].h, strip = new Uint8ClampedArray(w * f.length * h * 4);
+  const f = range(8, (t) => flame(t)), w = f[0].w, h = f[0].h, strip = new Uint8ClampedArray(w * f.length * h * 4);
   f.forEach((a, i) => { for (let y = 0; y < h; y++) strip.set(a.rgba.subarray(y * w * 4, (y + 1) * w * 4), (y * w * f.length + i * w) * 4); });
   fs.writeFileSync(path.join(OUT, 'flame.png'), encodePNG(w * f.length, h, strip));
 }
 // For the browser tab
 { const tab = icon('lamp', 32, 0); fs.writeFileSync(path.join(OUT, 'icon.png'), encodePNG(tab.w, tab.h, tab.rgba)); }
 fs.writeFileSync(path.join(OUT, 'sprites.js'), `// Written by tools/art/build.mjs. Do not edit by hand.
-// f: [x, y] of each frame; g: matching light-emitting pixels; ax, ay: anchor.
+// f: [x, y] of each frame; ax, ay: anchor; g: the part that gives off light, cropped, with an anchor of its own.
 (window.GT = window.GT || {}).spriteTable = {
   main: ${js(main.table)},
+  walkers: ${js(walkers.table)},
   boss: ${js(boss.table)},
   title: ${JSON.stringify(layers.meta)},
 };
 `);
-console.log(`sprites ${main.w}x${main.h} ${(main.png.length / 1024) | 0}KB, boss ${boss.w}x${boss.h} ${(boss.png.length / 1024) | 0}KB, ${Object.keys(main.table).length} sprites`);
+console.log(`sprites ${main.w}x${main.h} ${(main.png.length / 1024) | 0}KB, walkers ${walkers.w}x${walkers.h} ${(walkers.png.length / 1024) | 0}KB, boss ${boss.w}x${boss.h} ${(boss.png.length / 1024) | 0}KB, bodies ${(bodiesJs.length / 1024) | 0}KB, ${Object.keys(main.table).length} sprites`);

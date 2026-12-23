@@ -73,7 +73,7 @@
     }
 
     addWeapon(id) {
-      const w = { id, def: GT.weapons[id], level: 1, form: 0, taken: {}, s: Object.assign({}, GT.weapons[id].base), slot: this.weapons.length, dealt: 0, since: this.time, t: 0.35, angle: this.rng.range(0, 6.28) };
+      const w = { id, def: GT.weapons[id], level: 1, form: 0, taken: {}, s: Object.assign({}, GT.weapons[id].base), slot: this.weapons.length, dealt: 0, since: this.time, t: 0.35, angle: this.rng.range(0, 6.28), reach: 0 };
       this.weapons.push(w);
       return w;
     }
@@ -158,6 +158,7 @@
       dmg *= 0.92 + this.rng() * 0.16;
       if (w) w.dealt += Math.min(dmg, e.hp);
       e.hp -= dmg;
+      e.hitBy = w; e.hitX = dx; e.hitY = dy; // for show: what struck it last, and from where
       if (this.time > e.flashNext) { e.flash = 0.09; e.flashNext = this.time + 0.24; } // steady harm pulses instead of staying white
       if (knock) {
         const k = knock / e.def.mass;

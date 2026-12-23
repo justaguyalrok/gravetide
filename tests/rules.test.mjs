@@ -166,6 +166,13 @@ test('every charm does what it says', () => {
   assert.equal(run.keeper.hp, 112);
 });
 
+test('a weapon can be drawn before its first tick', () => {
+  for (const id of Object.keys(GT.weapons)) {
+    const w = quiet().addWeapon(id);
+    for (const k of ['reach', 'angle', 't']) assert.ok(Number.isFinite(w[k]), `${id}.${k} is ${w[k]}`);
+  }
+});
+
 test('the sea rises and falls five times, higher each time', () => {
   let last = 0;
   for (let i = 0; i < 5; i++) {
@@ -237,6 +244,27 @@ test('a long night stays within its limits', () => {
   assert.ok(worst / frames < 4, `${(worst / frames).toFixed(2)} ms a step`);
 });
 
+test('ornament is given up only when the machine falls behind, and comes back when it keeps up', () => {
+  const watch = (pace, seconds, gap, work) => { for (let t = 0; t < seconds; t += gap) pace.step(gap, work); return pace.level; };
+  assert.equal(watch(new GT.Pace(), 120, 1 / 60, 0.012), 0, 'sixty pictures a second are enough');
+  assert.equal(watch(new GT.Pace(), 120, 1 / 30, 0.004), 0, 'a display that only shows thirty is not the fault of the game');
+  assert.equal(watch(new GT.Pace(), 120, 1 / 50, 0.012), 0, 'nor is one that shows fifty');
+  const stutter = (every, seconds) => { const pace = new GT.Pace(); for (let i = 0; i < seconds * 60; i++) pace.step(i % every ? 1 / 60 : 1 / 30, 0.012); return pace.level; };
+  assert.equal(stutter(5, 20), 1, 'one late picture in five is a stutter');
+  assert.equal(stutter(12, 120), 0, 'one in twelve can be borne');
+  const pace = new GT.Pace();
+  assert.equal(watch(pace, 0.6, 0.1, 0.09), 0, 'a stumble is forgiven');
+  assert.equal(watch(pace, 60, 1 / 60, 0.012), 0);
+  assert.equal(watch(pace, 3, 1 / 30, 0.02), 1);
+  assert.equal(watch(pace, 30, 1 / 30, 0.02), 2, 'and there is nothing left to give up after that');
+  assert.equal(watch(pace, 24, 1 / 60, 0.012), 1);
+  assert.equal(watch(pace, 24, 1 / 60, 0.012), 1, 'the second return takes longer than the first');
+  assert.equal(watch(pace, 30, 1 / 60, 0.012), 0);
+  let changes = 0;
+  for (let i = 0, was = 0; i < 400; i++) { watch(pace, 3, pace.level ? 1 / 60 : 1 / 30, 0.012); if (pace.level !== was) { was = pace.level; changes++; } }
+  assert.ok(changes < 12, `it wavers: ${changes} changes in twenty minutes`);
+});
+
 test('records and settings survive, whatever state the save is in', () => {
   const load = (text) => {
     const window = {}, box = { text };
@@ -251,6 +279,9 @@ test('records and settings survive, whatever state the save is in', () => {
     assert.equal(save.data.records.kills, 0, String(text));
     assert.equal(save.persistent, text !== 'blocked');
   }
+  // One written before there were settings for everything keeps what it says, and the rest is as for a newcomer
+  const [old] = load('{"settings":{"shake":false}}');
+  assert.deepEqual([old.data.settings.shake, old.data.settings.flashes, old.data.settings.numbers], [false, true, true]);
   const [save, box] = load(null);
   const run = { state: 'won', time: 640, level: 30, stats: { kills: 900, elites: 5, evolutions: 4 }, weapons: [{ id: 'lamp', dealt: 1234.5 }] };
   save.record(run);

@@ -5,7 +5,7 @@
   'use strict';
 
   const SIZE = 1024, MASK = SIZE - 1;
-  const { hash, makeRng } = GT.util;
+  const { makeRng } = GT.util;
   const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
   const TURF = 182; // heights above this are grown over
 
@@ -31,10 +31,27 @@
     shallow[i] = pack(mix(mix(c, black, 0.1), rgb('#1f6466'), 0.52));
     deep[i] = pack(mix(mix(c, black, 0.3), rgb('#0f3a43'), 0.76));
   });
+  // Stains on the sand, each in three strengths. traces.js decides where they lie and for how long.
+  const STAINS = [
+    /* scorch */ ['#08080c', 0.92, 0.72, 0.38],
+    /* wet    */ ['#0a1218', 0.54, 0.44, 0.28],
+    /* ink    */ ['#150e29', 0.92, 0.74, 0.42],
+    /* ash    */ ['#8a8577', 0.56, 0.38, 0.2],
+    /* gouge  */ ['#070c11', 0.84, 0.64, 0.36],
+    /* lip    */ ['#8d8a78', 0.5, 0.32, 0.16],
+    /* slime  */ ['#2c4a3c', 0.8, 0.6, 0.34],
+    /* salt   */ ['#a9d9c8', 0.56, 0.36, 0.18],
+  ];
+  const stained = new Uint32Array(256 * 32);
+  STAINS.forEach(([hex, ...depth], kind) => {
+    for (let s = 1; s < 32; s++) COLOURS.forEach((c, i) => { stained[(((kind << 5) | s) << 5) | i] = pack(mix(rgb(c), rgb(hex), depth[s > 18 ? 0 : s > 7 ? 1 : 2])); });
+  });
   const W0 = (h) => pack(rgb(h));
   const FOAM = W0('#d3e6d4'), FOAM2 = W0('#7fb0a4');
   const MID = W0('#113840'), MID_LIT = W0('#1e5659'), MID_SPARK = W0('#5aa193');
   const LOW = W0('#0c2833'), LOW_LIT = W0('#153e47'), LOW_SPARK = W0('#357471');
+  // When the water has light of its own: its colour there, and the light it gives to whatever stands in it
+  const GLEAM = [W0('#1c7f74'), W0('#3fc7a8'), W0('#d8fff0')], SHINE = [W0('#4a8478'), W0('#93cdbb'), W0('#ffffff')];
 
   let tile = null, ripple = null;
 
@@ -112,28 +129,79 @@
   const swash = new Float32Array(256);
   for (let i = 0; i < 256; i++) swash[i] = Math.sin((i / 256) * Math.PI * 2) * 1.5 + Math.sin((i / 256) * Math.PI * 6 + 1) * 0.6;
 
-  // Fills `out` (one Uint32 a pixel) with the view whose top-left corner is at (camX, camY).
-  function paint(out, W, H, camX, camY, level, time) {
-    const height = GT.terrain.height;
-    const L = level * 255, t1 = (time * 7) | 0, t2 = (time * 4.4) | 0, ts = (time * 22) | 0, tv = (time * 1.6) | 0;
-    let o = 0;
-    for (let y = 0; y < H; y++) {
-      const wy = camY + y, row = (wy & MASK) << 10;
-      const ra = ((wy + tv) & 255) << 8, rb = ((wy - tv + 91) & 255) << 8, by = (wy & 3) << 2;
-      for (let x = 0; x < W; x++, o++) {
-        const wx = camX + x, i = row | (wx & MASK);
-        const d = L + swash[(wx + (wy << 1) + ts) & 255] - height[i];
-        if (d <= 0) { out[o] = d > -7 ? wet[tile[i]] : dry[tile[i]]; continue; }
-        const r = ripple[ra | ((wx + t1) & 255)] + ripple[rb | ((wx - t2) & 255)];
-        if (d < 2.4) { out[o] = r > 225 || d < 1.1 ? FOAM : FOAM2; continue; }
-        const e = d + BAYER[by | (wx & 3)] * 0.6;
-        if (e < 24) out[o] = (d > 5.6 && d < 6.8 && r > 250) || r > 372 ? FOAM2 : shallow[tile[i]];
-        else if (e < 48) out[o] = r > 366 ? MID_SPARK : r > 326 ? MID_LIT : deep[tile[i]];
-        else if (e < 92) out[o] = r > 366 ? MID_SPARK : r > 322 ? MID_LIT : MID;
-        else out[o] = r > 366 ? LOW_SPARK : r > 322 ? LOW_LIT : LOW;
+  // The picture being painted, for `line` below.
+  const now = { out: null, W: 0, camX: 0, camY: 0, L: 0, t1: 0, t2: 0, ts: 0, tv: 0, lit: false, shine: 0, sea: null, marks: null, still: null };
+
+  // Pixels a to b of row y. waves, before: how high the water stands along this row and along the one above it.
+  function line(y, a, b, waves, before) {
+    const { out, W, camX, camY, L, t1, t2, ts, tv, lit, shine, sea, marks, still } = now, height = GT.terrain.height, tiles = tile, glints = ripple, glow = sea && sea.pixels;
+    const wy = camY + y, row = (wy & MASK) << 10, lap = (wy << 1) + ts, ra = ((wy + tv) & 255) << 8, rb = ((wy - tv + 91) & 255) << 8, by = (wy & 3) << 2, stirred = waves !== still || before !== still;
+    let from = W, to = -1; // the part of the row that shines
+    for (let x = a, o = y * W + a; x <= b; x++, o++) {
+      const wx = camX + x, i = row | (wx & MASK);
+      const d = L + swash[(wx + lap) & 255] - height[i];
+      if (d <= 0) { const m = marks[i]; out[o] = m ? stained[(m << 5) | tiles[i]] : d > -7 ? wet[tiles[i]] : dry[tiles[i]]; continue; }
+      let r = glints[ra | ((wx + t1) & 255)] + glints[rb | ((wx - t2) & 255)];
+      if (stirred) {
+        const lift = waves[x], steep = lit && x > 1 ? Math.abs(lift - waves[x - 2]) + Math.abs(lift - before[x]) * 1.5 : 0;
+        if (steep > 2) { // it is the stirring of the water that lights it: the slopes of a wave, and more where the ripples cross them
+          const g = steep * (1 + (r - 240) * 0.012) + BAYER[by | (wx & 3)] - shine;
+          if (g > 0) { const k = g > 104 ? 2 : g > 30 ? 1 : 0; out[o] = GLEAM[k]; if (glow) { glow[o] = SHINE[k]; if (from > x) from = x; to = x; } continue; }
+        }
+        r += lift <= 110 ? lift : lift < 200 ? 220 - lift : 20; // a crest is a line of light, and not everything inside it
       }
+      if (d < 2.4) { out[o] = r > 225 || d < 1.1 ? FOAM : FOAM2; continue; }
+      const e = d + BAYER[by | (wx & 3)] * 0.6;
+      if (e < 24) out[o] = (d > 5.6 && d < 6.8 && r > 250) || r > 372 ? FOAM2 : shallow[tiles[i]];
+      else if (e < 48) out[o] = r > 366 ? MID_SPARK : r > 326 ? MID_LIT : deep[tiles[i]];
+      else if (e < 92) out[o] = r > 366 ? MID_SPARK : r > 322 ? MID_LIT : MID;
+      else out[o] = r > 366 ? LOW_SPARK : r > 322 ? LOW_LIT : LOW;
     }
+    if (to >= 0) sea.touch(from, y, to, y);
   }
 
-  GT.ground = { build, paint, TURF };
+  // The ground as it was painted last, in world terms, wherever the camera has gone since.
+  const kept = { pixels: null, time: -9, x: 0, y: 0, W: 0, H: 0, turn: 0 };
+  function fetch(wx, wy, n, o) { // into the picture at o
+    const row = (wy & MASK) << 10, a = wx & MASK, k = Math.min(n, SIZE - a);
+    now.out.set(kept.pixels.subarray(row + a, row + a + k), o);
+    if (k < n) now.out.set(kept.pixels.subarray(row, row + n - k), o + k);
+  }
+  function store(wx, wy, n, o) { // out of the picture at o
+    const row = (wy & MASK) << 10, a = wx & MASK, k = Math.min(n, SIZE - a);
+    kept.pixels.set(now.out.subarray(o, o + k), row + a);
+    if (k < n) kept.pixels.set(now.out.subarray(o + k, o + n), row);
+  }
+
+  // Fills `out` (one Uint32 a pixel) with the view whose top-left corner is at (camX, camY).
+  // gleam: how readily moving water shines by itself, from 0 to 1. The light it gives goes into the sheet `sea`.
+  // spare: for slow machines. Works out only every other row, turn about, and the water keeps its light to itself.
+  function paint(out, W, H, camX, camY, level, time, traces, gleam, sea, spare) {
+    const { still, marks } = traces;
+    Object.assign(now, { out, W, camX, camY, L: level * 255, t1: (time * 7) | 0, t2: (time * 4.4) | 0, ts: (time * 22) | 0, tv: (time * 1.6) | 0, lit: gleam > 0.05, shine: 84 - gleam * 60, sea: spare ? null : sea, marks, still });
+    if (!spare) {
+      let before = still;
+      for (let y = 0; y < H; y++) { const waves = traces.across(camY + y, camX, W); line(y, 0, W - 1, waves, before); before = waves; }
+      return;
+    }
+    if (!kept.pixels) kept.pixels = new Uint32Array(SIZE * SIZE);
+    const recent = time >= kept.time && time - kept.time < 0.3, l = Math.max(0, kept.x - camX), r = Math.min(W, kept.x + kept.W - camX), top = kept.y - camY, end = top + kept.H;
+    kept.turn ^= 1;
+    for (let y = 0; y < H; y++) {
+      const wy = camY + y, o = y * W;
+      if (recent && y > 0 && l < r && y >= top && y < end && (wy & 1) !== kept.turn) {
+        fetch(camX + l, wy, r - l, o + l);
+        // What has just come into view at either side is taken from the row above, until this row's turn comes
+        for (let x = 0; x < l; x++) out[o + x] = out[o + x - W];
+        for (let x = r; x < W; x++) out[o + x] = out[o + x - W];
+        continue;
+      }
+      const before = now.lit ? traces.across(wy - 1, camX, W) : still;
+      line(y, 0, W - 1, traces.across(wy, camX, W), before);
+      store(camX, wy, W, o);
+    }
+    Object.assign(kept, { time, x: camX, y: camY, W, H });
+  }
+
+  GT.ground = { build, paint, TURF, get ripple() { return ripple; } };
 })(window.GT = window.GT || {});

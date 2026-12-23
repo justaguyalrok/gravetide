@@ -142,6 +142,8 @@
     horn: [2.6, 0.5, (c, o) => { for (const [f, g] of [[73.4, 0.5], [73.9, 0.4], [110, 0.35], [146.8, 0.2]]) tone(c, o, { type: 'sawtooth', f, a: 0.25, hold: 0.7, d: 1.3, g, lp: 520, q: 1 }); hiss(c, o, { f: 300, a: 0.25, d: 1.4, g: 0.12 }); }],
     ebb: [4.2, 0.4, (c, o) => { hiss(c, o, { f: 900, to: 260, q: 0.6, a: 1.1, d: 2.6, g: 0.8 }); for (const at of [0, 0.34]) strike(c, o, { at, f: 698.5, of: CHURCH, d: 1.7, g: 0.24 }); }],
 
+    thunder: [5.5, 0.5, (c, o) => { hiss(c, o, { kind: 'lowpass', f: 1600, to: 200, a: 0.006, d: 0.7, g: 0.5 }); for (const [at, f, hold, d, g] of [[0.04, 260, 0.25, 1.6, 0.9], [0.55, 170, 0.35, 1.9, 0.9], [1.25, 210, 0.3, 2, 1], [2, 140, 0.4, 2.4, 0.8]]) hiss(c, o, { at: at + Math.random() * 0.12, kind: 'lowpass', f, to: f * 0.55, a: 0.16, hold, d, g, trem: [4 + Math.random() * 5, 0.35] }); tone(c, o, { f: 52, to: 28, a: 0.08, hold: 0.4, d: 2.6, g: 0.3 }); }, 1],
+
     // ---- Old Belfry
     toll: [5.5, 0.62, (c, o) => { strike(c, o, { f: 146.8, of: CHURCH, d: 5.2, g: 0.42 }); hiss(c, o, { f: 1800, d: 0.05, g: 0.4 }); tone(c, o, { f: 73.4, d: 1.8, g: 0.4 }); }, 0.2],
     slam: [1.6, 0.66, (c, o) => { tone(c, o, { f: 96, to: 24, d: 0.95, g: 1 }); hiss(c, o, { kind: 'lowpass', f: 2200, to: 110, d: 0.7, g: 0.9 }); hiss(c, o, { f: 1500, d: 0.04, g: 0.8 }); ticks(c, o, 10, 0.05, { at: 0.08, f: 800, q: 1.6, d: 0.06, g: 0.4 }); }],

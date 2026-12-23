@@ -52,22 +52,34 @@
     chain: [60, 0.5, (c, o) => { for (const at of [0, 0.03, 0.055]) strike(c, o, { at, f: 1450 + at * 9000, of: IRON, d: 0.2, g: 0.2 }); hiss(c, o, { kind: 'highpass', f: 5000, d: 0.08, g: 0.2 }); }],
   };
 
-  // The sea itself, as a loop. Both ends are mixed together so the join cannot be heard.
-  async function sea() {
-    const rate = 44100, secs = 15, lap = 3, c = new OfflineAudioContext(2, rate * (secs + lap), rate);
+  // A sound that goes on for ever, as a loop in stereo. Both ends are mixed together so the join cannot be heard.
+  // fill: puts the sources for one ear on a bus, given which ear and how many seconds to cover.
+  async function bed(secs, lap, loud, fill) {
+    const rate = 44100, c = new OfflineAudioContext(2, rate * (secs + lap), rate);
     for (let ch = 0; ch < 2; ch++) {
       const merge = c.createChannelMerger(2), bus = c.createGain();
       bus.connect(merge, 0, ch); merge.connect(c.destination);
-      hiss(c, bus, { kind: 'lowpass', f: 320, a: 0.01, hold: secs + lap - 0.02, d: 0.01, g: 0.4, long: 11 });
-      for (const [at, a, d, f] of [[0.4 + ch * 0.5, 2.6, 3.4, 700], [5.6 + ch * 0.3, 3, 3.6, 900], [11 + ch * 0.4, 2.2, 3.6, 620]]) hiss(c, bus, { at, a, d, f, to: f * 0.55, q: 0.5, g: 0.5 });
+      fill(c, bus, ch, secs + lap);
     }
     const b = await c.startRendering(), out = new AudioBuffer({ length: rate * secs, numberOfChannels: 2, sampleRate: rate });
     for (let ch = 0; ch < 2; ch++) {
       const s = b.getChannelData(ch), d = out.getChannelData(ch), n = rate * lap;
-      for (let i = 0; i < d.length; i++) d[i] = 2.2 * (i < n ? s[i] * Math.sqrt(i / n) + s[rate * secs + i] * Math.sqrt(1 - i / n) : s[i]);
+      for (let i = 0; i < d.length; i++) d[i] = loud * (i < n ? s[i] * Math.sqrt(i / n) + s[rate * secs + i] * Math.sqrt(1 - i / n) : s[i]);
     }
     return out;
   }
+
+  // The sea itself
+  const sea = () => bed(15, 3, 2.2, (c, bus, ch, all) => {
+    hiss(c, bus, { kind: 'lowpass', f: 320, a: 0.01, hold: all - 0.02, d: 0.01, g: 0.4, long: 11 });
+    for (const [at, a, d, f] of [[0.4 + ch * 0.5, 2.6, 3.4, 700], [5.6 + ch * 0.3, 3, 3.6, 900], [11 + ch * 0.4, 2.2, 3.6, 620]]) hiss(c, bus, { at, a, d, f, to: f * 0.55, q: 0.5, g: 0.5 });
+  });
+
+  // Rain on sand and on the water: a wash of it, and the drops that fall close by.
+  const rain = () => bed(9, 2, 1, (c, bus, ch, all) => {
+    for (const [f, q, g] of [[480, 0.5, 0.26], [1500, 0.5, 0.2], [3600, 0.8, 0.09]]) hiss(c, bus, { kind: 'bandpass', f, q, a: 0.01, hold: all - 0.02, d: 0.01, g, long: 11 });
+    for (let i = 0; i < 110; i++) { const f = 900 + Math.random() * 2100; tone(c, bus, { at: Math.random() * (all - 0.1), f, to: f * 0.55, d: 0.01 + Math.random() * 0.02, g: 0.02 + Math.random() * Math.random() * 0.12 }); }
+  });
 
   // ------------------------------------------------------------- harmony and tune
 
@@ -212,5 +224,5 @@
     if (end < t + full - 0.05) { v.gain.setValueAtTime(g, end); v.gain.exponentialRampToValueAtTime(0.0005, end + 0.35); s.stop(end + 0.4); }
   }
 
-  GT.score = { INSTRUMENTS, PIECES, sea, note, hz };
+  GT.score = { INSTRUMENTS, PIECES, sea, rain, note, hz };
 })(window.GT = window.GT || {});

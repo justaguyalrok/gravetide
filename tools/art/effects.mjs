@@ -77,12 +77,15 @@ export function cloud(f) {
   return a;
 }
 
-// One tooth of the maw. `down` for the upper jaw.
-export function fang(down) {
-  const a = blank(11, 20), ramp = ['#54504f', '#b8a88a', '#e0d2ac', '#fbf3d6'];
-  for (let y = 0; y < 20; y++) for (let x = 0; x < 11; x++) {
-    const v = down ? (19 - y) / 19 : y / 19, bend = Math.sin(v * 1.6) * 1.2, half = 0.5 + v * 4.6, d = (x + 0.5 - 5.5 - bend * (down ? -1 : 1)) / half;
-    if (Math.abs(d) <= 1) put(a, x, y, Math.abs(d) > 0.8 ? '#1b1430' : ramp[d < -0.3 ? 3 : d < 0.2 ? 2 : d < 0.6 ? 1 : 0], v < 0.4);
+// One tooth of the maw, big, middling or small. `down` for the upper jaw. The root is stained by the gum it stands in.
+export const FANGS = [[13, 27], [10, 20], [7, 13]];
+export function fang(down, size) {
+  const [w, h] = FANGS[size], a = blank(w, h), ramp = ['#6b5a5c', '#b8a88a', '#e6d9b4', '#fffbe0'], root = ['#4b1d2e', '#7a2f3a', '#a85a4e', '#cf8f6c'];
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const v = (down ? h - 1 - y : y) / (h - 1), bend = Math.sin(v * 1.7) * w * 0.13, half = 0.45 + Math.pow(v, 0.8) * (w / 2 - 1), d = (x + 0.5 - w / 2 - bend * (down ? -1 : 1) + w * 0.06) / half;
+    if (Math.abs(d) > 1) continue;
+    const edge = Math.abs(d) * half > half - 0.9 && v > 0.12, k = d < -0.35 ? 3 : d < 0.15 ? 2 : d < 0.6 ? 1 : 0;
+    put(a, x, y, edge ? '#1b0a14' : (v > 0.78 || (v > 0.62 && (x + y) & 1) ? root : ramp)[k], v < 0.5 && !edge);
   }
   return a;
 }

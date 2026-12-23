@@ -12,6 +12,7 @@
   let spare = 0; // time not yet simulated
   let last = 0;
   let wipe = null; // the iris between the menu and the shore
+  const pace = new GT.Pace();
 
   // ------------------------------------------------------------- screens
 
@@ -80,6 +81,7 @@
     const s = GT.save.data.settings;
     view.numbers = s.numbers;
     view.shaking = s.shake;
+    view.flashing(s.flashes);
     sound.levels(s.music, s.sound);
   }
 
@@ -148,13 +150,14 @@
 
   function frame(now) {
     requestAnimationFrame(frame);
-    const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
+    const dt = Math.min(0.1, Math.max(0, (now - last) / 1000)), began = performance.now();
     last = now;
     if (stage.fit()) resized();
 
     if (run) night(dt); else title.draw(calm.matches ? dt * 0.4 : dt);
     if (wipe) blend(dt);
-    sound.step(dt, run, paused);
+    sound.step(dt, run, paused, view.weather.rain);
+    if (run && run.state === 'play' && !paused && !wipe) view.fx.thrift = pace.step(dt, (performance.now() - began) / 1000);
   }
 
   function night(dt) {
@@ -276,7 +279,7 @@
     const wait = document.getElementById('wait');
     try {
       GT.save.load();
-      if (calm.matches && !localStorageHas()) GT.save.data.settings.shake = false;
+      if (calm.matches && !localStorageHas()) GT.save.data.settings.shake = GT.save.data.settings.flashes = false;
       const fonts = ['10px Keeper', 'bold 10px Keeper', '21px "Gothic 12"', '43px "Gothic 24"'].map((f) => document.fonts.load(f));
       await Promise.all([GT.sprites.load(), ...fonts]);
     } catch (e) {

@@ -15,7 +15,8 @@
   };
 
   function glow(colour, r) {
-    r = Math.max(8, Math.round(r / 6) * 6);
+    const step = r < 60 ? 6 : r < 130 ? 12 : 24;
+    r = Math.max(8, Math.round(r / step) * step);
     const key = colour + r;
     let c = cache.get(key);
     if (c) return c;
@@ -38,8 +39,10 @@
     constructor() {
       this.canvas = document.createElement('canvas');
       this.g = this.canvas.getContext('2d');
+      this.taken = new Uint8Array(4096); this.id = 0; // where there is a small light already
     }
     begin(W, H, ambient) {
+      if (++this.id > 255) { this.id = 1; this.taken.fill(0); }
       if (this.canvas.width !== W || this.canvas.height !== H) { this.canvas.width = W; this.canvas.height = H; }
       const g = this.g;
       g.globalCompositeOperation = 'source-over';
@@ -56,12 +59,21 @@
       this.g.globalAlpha = Math.min(1, strength);
       this.g.drawImage(c, x, y);
     }
-    // For lights with a shape of their own, such as beams.
-    shape(colour, strength) {
-      const [r, g, b] = COLOURS[colour];
-      this.g.globalAlpha = Math.min(1, strength);
-      this.g.fillStyle = `rgb(${r},${g},${b})`;
-      return this.g;
+    // One of many. Where they stand close together, one of them is enough.
+    small(x, y, r, colour, strength) {
+      const at = ((((y / 22) | 0) & 63) << 6) | (((x / 44) | 0) & 63);
+      if (this.taken[at] === this.id) return;
+      this.taken[at] = this.id;
+      this.add(x, y, r, colour, strength);
+    }
+    // One with a shape of its own, given as [x0, y0, x1, y1, ...], such as a beam.
+    fill(p, colour, strength) {
+      const { g } = this, [r, h, b] = COLOURS[colour];
+      g.globalAlpha = Math.min(1, strength);
+      g.fillStyle = `rgb(${r},${h},${b})`;
+      g.beginPath();
+      for (let i = 0; i < p.length; i += 2) g.lineTo(p[i], p[i + 1]);
+      g.fill();
     }
     lay(ctx) {
       ctx.globalCompositeOperation = 'multiply';

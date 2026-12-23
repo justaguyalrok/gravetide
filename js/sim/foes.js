@@ -35,7 +35,7 @@
       if (d > range) toward(dx, dy, d, v);
       else if (d < range * 0.6) toward(-dx, -dy, d, v * 0.8);
       else { vx = (-dy / d) * v * 0.45 * (e.id & 1 ? 1 : -1); vy = (dx / d) * v * 0.45 * (e.id & 1 ? 1 : -1); }
-      if (e.t > 3.3 && d < range * 1.25) { e.state = 'cast'; e.t = 0; run.emit('sing', e.x, e.y); }
+      if (e.t > 3.3 && d < range * 1.25) { e.state = 'cast'; e.t = 0; run.emit('sing', e.x, e.y, e); }
     },
 
     // Slithers in, rears up, and crosses the sand in one go.
@@ -44,7 +44,7 @@
       const big = e.def.elite;
       if (e.state === 'coil') {
         if (e.t < (big ? 0.5 : 0.46)) { e.ax = dx / d; e.ay = dy / d; }
-        if (e.t > (big ? 0.72 : 0.68)) { e.state = 'lunge'; e.t = 0; run.emit('lunge', e.x, e.y); }
+        if (e.t > (big ? 0.72 : 0.68)) { e.state = 'lunge'; e.t = 0; run.emit('lunge', e.x, e.y, e); }
         return;
       }
       if (e.state === 'lunge') {
@@ -61,7 +61,7 @@
       const w = Math.sin(e.anim * 5 + e.wander) * 0.6;
       const a = Math.atan2(dy, dx) + w;
       vx = Math.cos(a) * v; vy = Math.sin(a) * v;
-      if (e.t > (big ? 1.1 : 1.5) && d < (big ? 170 : 125)) { e.state = 'coil'; e.t = 0; run.emit('coil', e.x, e.y); }
+      if (e.t > (big ? 1.1 : 1.5) && d < (big ? 170 : 125)) { e.state = 'coil'; e.t = 0; run.emit('coil', e.x, e.y, e); }
     },
 
     // Drifts in pulses.
@@ -87,7 +87,7 @@
       e.cool = (e.cool === undefined ? 5 : e.cool) - dt;
       if (e.state === 'coil') {
         if (e.t < 0.42) { e.ax = dx / d; e.ay = dy / d; }
-        if (e.t > 0.74) { e.state = 'lunge'; e.t = 0; run.emit('lunge', e.x, e.y); }
+        if (e.t > 0.74) { e.state = 'lunge'; e.t = 0; run.emit('lunge', e.x, e.y, e); }
         return;
       }
       if (e.state === 'lunge') {
@@ -96,8 +96,8 @@
         return;
       }
       toward(dx, dy, d, v);
-      if (e.t > 2.4 && d < 110) { e.state = 'coil'; e.t = 0; run.emit('coil', e.x, e.y); }
-      else if (e.cool <= 0) { e.cool = 9; run.emit('whistle', e.x, e.y); for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU; run.spawn('drowned', e.x + Math.cos(a) * 34, e.y + Math.sin(a) * 24); } }
+      if (e.t > 2.4 && d < 110) { e.state = 'coil'; e.t = 0; run.emit('coil', e.x, e.y, e); }
+      else if (e.cool <= 0) { e.cool = 9; run.emit('whistle', e.x, e.y, e); for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU; run.spawn('drowned', e.x + Math.cos(a) * 34, e.y + Math.sin(a) * 24); } }
     },
 
     // Old barnacle: walks up and stamps. Back away while its foot is up and the ring dies at your toes.
@@ -107,14 +107,14 @@
         if (e.t > 0.95) {
           e.state = 'rest'; e.t = 0;
           run.hostile.push({ kind: 'ring', x: e.x, y: e.y, r: 14, speed: 118, max: 112, width: 9, damage: 18, gaps: null, hit: false, by: e.def });
-          run.emit('stomp', e.x, e.y);
+          run.emit('stomp', e.x, e.y, e);
           if (d < 46) run.wound(e.def.damage, e.x, e.y, e.def);
         }
         return;
       }
       if (e.state === 'rest') { if (e.t > 0.6) { e.state = 'move'; e.t = 0; } return; }
       toward(dx, dy, d, v);
-      if (e.t > 2.6 && d < 100) { e.state = 'coil'; e.t = 0; run.emit('coil', e.x, e.y); }
+      if (e.t > 2.6 && d < 100) { e.state = 'coil'; e.t = 0; run.emit('coil', e.x, e.y, e); }
     },
 
     // The choirmaster: volleys in the round, then an encore.
@@ -135,7 +135,7 @@
       if (d > range) toward(dx, dy, d, v);
       else if (d < range * 0.6) toward(-dx, -dy, d, v * 0.9);
       else { vx = (-dy / d) * v * 0.7; vy = (dx / d) * v * 0.7; }
-      if (e.t > 1.7 && d < range * 1.7) { e.state = 'cast'; e.t = 0; run.emit('sing', e.x, e.y); }
+      if (e.t > 1.7 && d < range * 1.7) { e.state = 'cast'; e.t = 0; run.emit('sing', e.x, e.y, e); }
       if (e.cool <= 0) { e.cool = 11; for (const s of [-1, 1]) run.spawn('chorister', e.x + s * 40, e.y + 6); }
     },
 
@@ -146,7 +146,7 @@
 
   function hymn(run, e, a, speed, damage) {
     run.hostile.push({ kind: 'hymn', x: e.x + Math.cos(a) * 8, y: e.y + Math.sin(a) * 6, px: e.x, py: e.y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, r: 5, damage, life: 5, t: 0, by: e.def });
-    run.emit('hymn', e.x, e.y);
+    run.emit('hymn', e.x, e.y, e);
   }
   GT.hymn = hymn;
 

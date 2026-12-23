@@ -75,15 +75,6 @@
     }
   }
 
-  // Part of a circle, drawn as a chain of blocks; for rings with gaps in them.
-  function arc(c, cx, cy, r, w, from, to, W, H) {
-    const step = 2 / r, o = w >> 1;
-    for (let a = from; a <= to; a += step) {
-      const x = R(cx + Math.cos(a) * r) - o, y = R(cy + Math.sin(a) * r) - o;
-      if (x > -w && y > -w && x < W && y < H) c.fillRect(x, y, w, w);
-    }
-  }
-
   // Wedge with a rounded end, as polygon points.
   function wedge(x, y, a, half, length, start) {
     const p = [], n = Math.max(4, Math.ceil(half * 9));
@@ -94,5 +85,5 @@
     return p;
   }
 
-  GT.shapes = { disc, ring, poly, line, arc, wedge };
+  GT.shapes = { disc, ring, poly, line, wedge };
 })(window.GT = window.GT || {});

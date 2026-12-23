@@ -9,7 +9,7 @@
 
   const fresh = () => ({
     version: VERSION,
-    settings: { music: 0.6, sound: 0.8, shake: true, numbers: true },
+    settings: { music: 0.6, sound: 0.8, shake: true, flashes: true, numbers: true },
     records: { nights: 0, mornings: 0, bestTime: 0, bestLevel: 0, bestKills: 0, kills: 0, elites: 0, evolutions: 0, time: 0, fastestMorning: 0, damage: {} },
     seen: {}, // one-time hints already shown
   });
