@@ -52,5 +52,16 @@
   };
   const count = (n) => Math.round(n).toString().replace(/\B(?=(\d{3})+$)/g, ',');
 
-  GT.util = { TAU, clamp, lerp, smooth, outCubic, turn, makeRng, hash, time, count };
+  // 1 is 'first' and 42 'forty-second'. Past the ninety-ninth it resorts to figures.
+  const ONES = 'first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth thirteenth fourteenth fifteenth sixteenth seventeenth eighteenth nineteenth'.split(' ');
+  const TENS = 'twent thirt fort fift sixt sevent eight ninet'.split(' ');
+  function ordinal(n) {
+    const one = n % 10;
+    if (n > 99) return n + ((n % 100) - one === 10 ? 'th' : ['th', 'st', 'nd', 'rd'][one] || 'th');
+    if (n < 20) return ONES[n - 1];
+    const ten = TENS[Math.floor(n / 10) - 2];
+    return one ? `${ten}y-${ONES[one - 1]}` : ten + 'ieth';
+  }
+
+  GT.util = { TAU, clamp, lerp, smooth, outCubic, turn, makeRng, hash, time, count, ordinal };
 })(window.GT = window.GT || {});

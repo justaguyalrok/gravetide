@@ -150,7 +150,7 @@ test('a pearl thief gives up its pearl', () => {
 });
 
 test('a night holds at least as many pearls as weapons', () => {
-  const pearls = GT.night.moments.filter((m) => GT.foes[m.foe].elite).length;
+  const pearls = GT.night.plan(0).moments.filter((m) => GT.foes[m.foe].elite).length;
   assert.ok(pearls >= 4, `${pearls}`);
 });
 
@@ -282,6 +282,12 @@ test('records and settings survive, whatever state the save is in', () => {
   // One written before there were settings for everything keeps what it says, and the rest is as for a newcomer
   const [old] = load('{"settings":{"shake":false}}');
   assert.deepEqual([old.data.settings.shake, old.data.settings.flashes, old.data.settings.numbers], [false, true, true]);
+  // One written before there were endless nights keeps every record, and has a blank page for them
+  const [first] = load('{"version":1,"settings":{"music":0.3},"records":{"nights":7,"mornings":2,"bestTime":700,"bestLevel":35,"bestKills":8000,"kills":30000,"elites":20,"evolutions":9,"time":3000,"fastestMorning":640,"damage":{"lamp":5000}},"seen":{"walk":true}}');
+  assert.equal(first.data.records.endless.nights, 0);
+  assert.equal(JSON.stringify(first.record({ endless: true, state: 'dead', time: 900, level: 40, bells: 1, stats: { kills: 9000, elites: 5, evolutions: 4 }, weapons: [{ id: 'lamp', dealt: 100 }] })), JSON.stringify({ bestTime: false, bestLevel: false, bestKills: false, bells: false }));
+  const book = first.data.records;
+  assert.deepEqual([book.nights, book.bestTime, book.bestLevel, book.bestKills, book.damage.lamp, book.endless.nights, book.endless.bestTime, book.endless.bells], [8, 700, 35, 8000, 5100, 1, 900, 1]);
   const [save, box] = load(null);
   const run = { state: 'won', time: 640, level: 30, stats: { kills: 900, elites: 5, evolutions: 4 }, weapons: [{ id: 'lamp', dealt: 1234.5 }] };
   save.record(run);

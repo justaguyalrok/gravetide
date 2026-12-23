@@ -18,7 +18,9 @@
     for (let i = 1; i < SKY.length; i++) if (t < SKY[i][0]) { const a = SKY[i - 1], b = SKY[i], k = (t - a[0]) / (b[0] - a[0]); return a[1].map((v, j) => lerp(v, b[1][j], k)); }
     return SKY[SKY.length - 1][1].slice();
   }
-  const MORNING = [255, 236, 212];
+  // In the later rounds of an endless night it takes the colour of whoever leads the tide.
+  const LED = { drowned: [100, 118, 152], skitter: [132, 118, 134], eel: [94, 122, 150], brute: [112, 108, 150], chorister: [122, 126, 160], jelly: [96, 130, 148] };
+  const BELL = SKY[SKY.length - 1][1], MORNING = [255, 236, 212];
   // A little bell, in rows of [x, y, width], for pointing at Old Belfry.
   const BELL_MARK = [
     ['#d8a53c', [[0, -6, 1], [-1, -5, 3], [-2, -4, 5], [-3, -3, 7], [-3, -2, 7], [-3, -1, 7], [-3, 0, 7], [-4, 1, 9], [-5, 2, 11], [-1, 4, 3]]],
@@ -92,6 +94,7 @@
       this.breath = null;
       this.fallen = null; this.lastBoss = null;
       this.level = 0;
+      this.sky = skyAt(0); this.morning = 0;
       this.sparks = 30;
       this.crowded = false; this.alight = 0;
     }
@@ -127,6 +130,7 @@
       this.glint = Math.max(0, this.glint - dt);
       this.gloom = Math.max(0, this.gloom - dt * 0.8);
       this.weather.step(dt, run, this);
+      this.hour(dt, run);
       if (this.fx.hold > 0) { this.fx.settle(dt); return; }
       this.trail = Math.max(0, this.trail - dt);
       this.fx.step(dt); this.remains.step(dt);
@@ -136,6 +140,7 @@
         const f = this.fallen;
         f.t += dt;
         if (f.t > belfry.FALL && !f.gone) { f.gone = true; belfry.burst(this, f); }
+        if (f.t > belfry.SETTLED) this.fallen = null;
       }
       this.due = Math.min(4, this.due + dt * 60);
       const n = Math.floor(this.due);
@@ -146,7 +151,15 @@
       this.weather.tick(this);
       blows.tick(this, run, n); arms.tick(this, run); GT.moments.tick(this, run); GT.crew.tick(this, run); belfry.tick(this, run);
       for (const h of run.hostile) if (h.kind === 'hymn' && this.near(h.x, h.y, 10)) { const up = aloft(h); this.fx.glow.stroke(h.px, h.py - up, h.x, h.y - up, 2, 2.4, 70, 104, G.coral); }
-      if (run.state === 'dawn' && this.ticks % 2 === 0) this.fx.bit('spark', this.ox + Math.random() * this.stage.W, this.oy + Math.random() * this.stage.H, 0, 6, 0, 16, 2.4, { g: -4, drag: 0, glow: true });
+      if ((run.state === 'dawn' || this.morning > 0.1) && this.ticks % 2 === 0) this.fx.bit('spark', this.ox + Math.random() * this.stage.W, this.oy + Math.random() * this.stage.H, 0, 6, 0, 16, 2.4, { g: -4, drag: 0, glow: true });
+    }
+
+    // The colour of the sky, and how much of the morning has come. In an endless night it only seems to come.
+    hour(dt, run) {
+      if (!run.round) this.sky = skyAt(run.time);
+      else { const to = LED[run.lead] || BELL, f = 1 - Math.exp(-dt * 0.4); this.sky = this.sky.map((v, i) => v + (to[i] - v) * f); }
+      if (run.state === 'dawn' || run.state === 'won') this.morning = smooth(((run.outro || 0) - 0.8) / 2.6);
+      else { const t = run.calm ? GT.night.CALM - (run.calm - run.time) : 0; this.morning = 0.78 * smooth((t - 1.5) / 1.7) * (1 - smooth((t - 3.8) / 3)); }
     }
 
     item(kind, y, a, b, c) {
@@ -176,8 +189,8 @@
 
       // The colour of the hour, and of the end of it
       const level = run.tide.level, hx = Math.round(kx) - ox, hy = Math.round(ky) - oy, over = run.state === 'dying' || run.state === 'dead';
-      let sky = skyAt(run.time), lamp = 1, morning = 0;
-      if (run.state === 'dawn' || run.state === 'won') { morning = smooth(((run.outro || 0) - 0.8) / 2.6); sky = sky.map((v, i) => lerp(v, MORNING[i], morning)); }
+      const { morning } = this;
+      let sky = this.sky.map((v, i) => lerp(v, MORNING[i], morning)), lamp = 1;
       if (over) { lamp = 1 - smooth((run.outro || 0) / 1.7); sky = sky.map((v) => v * (0.3 + 0.7 * lamp)); }
       const flick = ((time * 11) | 0) % 4, reach = clamp(Math.min(W, H * 1.5) * 0.36, 130, 190) * lamp;
       const q = { ox, oy, kx, ky, hx, hy, alpha, W, H, time };

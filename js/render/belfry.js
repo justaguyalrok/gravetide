@@ -112,7 +112,7 @@
   }
 
   // Its fall. First it stands, shaking, while the light inside breaks out through one crack after another...
-  const FALL = 1.7;
+  const FALL = 1.7, SETTLED = FALL + 3;
   function falling(v) {
     const f = v.fallen, { fx } = v, now = v.ticks, t = f.t, side = f.flip ? 1 : -1, x = f.x + side * 6, y = f.y;
     if (t < FALL) {
@@ -187,15 +187,18 @@
       fx.scatter(['block', 'block', 'slate', 'slate', 'slate', 'plank', 'plank', 'candle', 'block'], x, y, 90, 170);
     },
     spike(v, e) { const { fx } = v, wet = fx.wet(e.x, e.y); fx.shake(0.14); fx.burst(wet ? 'sea' : 'sand', e.x, e.y, 5, 110, { z: 3 }); fx.haze.disc(e.x, e.y, 8, 170, wet ? Z.spray : Z.dust, 4, 1.3, 0.5); if (wet) fx.traces.dip(e.x, e.y, 5, 300); else fx.traces.stain(e.x, e.y, 9, 5, 'gouge', 20); },
-    dawn(v, e) {
-      const { fx } = v, { x, y } = e, b = v.lastBoss;
-      fx.flash(0.5); fx.shake(0.9); fx.stop(0.3);
-      fx.lamp(x, y - 60, 300, 'white', 1, 0.9);
-      fx.sun(x, y - 74, 5, 200, G.ray, 0.8, { heat: 220 });
-      fx.front(x, y, 130, Z.dust, 0.8, { w: 14, heat: 190, haze: true, squash: 0.66 });
-      if (b) v.fallen = { x: b.x, y: b.y, flip: b.face < 0, t: 0, gone: false };
-    },
+    dawn: down, silence: down,
   };
+
+  // Brought down, whether or not a morning comes of it.
+  function down(v, e) {
+    const { fx } = v, { x, y } = e, b = v.lastBoss;
+    fx.flash(0.5); fx.shake(0.9); fx.stop(0.3);
+    fx.lamp(x, y - 60, 300, 'white', 1, 0.9);
+    fx.sun(x, y - 74, 5, 200, G.ray, 0.8, { heat: 220 });
+    fx.front(x, y, 130, Z.dust, 0.8, { w: 14, heat: 190, haze: true, squash: 0.66 });
+    if (b) v.fallen = { x: b.x, y: b.y, flip: b.face < 0, t: 0, gone: false };
+  }
 
   // The body as it falls.
   function drawFallen(ctx, f, x, y, time, lit) {
@@ -207,5 +210,5 @@
   }
 
   GT.sights = Object.assign(GT.sights || {}, see);
-  GT.belfry = { draw, beams, beamLight, tick, drawFallen, burst, FALL };
+  GT.belfry = { draw, beams, beamLight, tick, drawFallen, burst, FALL, SETTLED };
 })(window.GT = window.GT || {});

@@ -32,6 +32,19 @@ Open `index.html` in a browser.
 
 ![Old Belfry, a bell tower carried by a crab, rings its bell](docs/boss.png)
 
+### An endless night
+
+Choose Endless night on the title screen and morning never comes. It begins like any other night, but when Old Belfry falls the tides go on, and so do you, for as long as you can stand.
+
+- After a few quiet seconds come three more tides, and then the bell again. Old Belfry is harder to break each time.
+- One kind of enemy leads each of the later tides. It comes in numbers and brings its own weather.
+- The first bell makes room for a fifth weapon and a fifth charm. Every bell leaves two black pearls and two more redraws.
+- Elites begin to come in company, and the dead never stop growing stronger, so every endless night ends sooner or later.
+
+The logbook keeps the records of endless nights apart from the rest.
+
+![Twenty minutes into an endless night: chains, gulls and a whirlpool against the dead on every side](docs/endless.png)
+
 ## Put it on GitHub Pages
 
 1. In the repository on GitHub, open Settings, then Pages.
@@ -88,10 +101,11 @@ If a machine falls behind, `js/core/pace.js` has the view give up ornament, such
 
 ### Adding an enemy
 
-1. Describe it in `js/data/foes.js`, and say when it arrives in `js/data/night.js`.
+1. Describe it in `js/data/foes.js`, and say when it arrives in `js/data/night.js`: under `arrivals` for the first five tides, and under `crowd` for the later ones of an endless night.
 2. If it moves in a new way, add that to `js/sim/foes.js`.
 3. Draw it in `tools/art/foes.mjs`, add it to `tools/art/build.mjs`, and rebuild the art.
 4. List what falls off it in `js/render/blows.js`, choosing from the pieces in `tools/art/pieces.mjs`.
+5. If it should lead tides of its own, add it to `KINDS` in `js/data/night.js`, and give it a line of text (`LEADERS` in `js/ui/hud.js`), its weather (`BRINGS` in `js/render/weather.js`) and the colour of its sky (`LED` in `js/render/view.js`).
 
 ## Tests and tools
 
@@ -107,6 +121,12 @@ Let the automated player keep 28 nights and report how they went:
 
 ```bash
 node tests/balance.mjs
+```
+
+The same for a dozen endless nights:
+
+```bash
+node tests/balance.mjs 12 1 1 endless
 ```
 
 Redraw every sprite:

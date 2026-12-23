@@ -49,7 +49,7 @@
   const press = (fn) => () => { if (performance.now() < ready) return; sound.play('press'); fn(); };
 
   function menu() {
-    open(GT.screens.menu({ play: press(begin), logbook: press(logbook), settings: press(() => settings(menu)) }));
+    open(GT.screens.menu({ play: press(() => begin(false)), endless: press(() => begin(true)), logbook: press(logbook), settings: press(() => settings(menu)) }));
   }
   function settings(back) {
     open(GT.screens.settings({ back: press(back), changed: (key) => { apply(); if (key === 'sound') sound.play('move'); } }));
@@ -95,11 +95,11 @@
   const heroOnTitle = () => [title.keeper.x - 9, title.keeper.y - 27];
   const heroOnShore = () => [stage.W / 2, stage.H / 2 - 8];
 
-  function begin() {
+  function begin(endless) {
     const again = !!run;
     close();
     through(again ? heroOnShore : heroOnTitle, () => {
-      run = new GT.Run({ w: stage.W, h: stage.H });
+      run = new GT.Run({ w: stage.W, h: stage.H, endless });
       view.reset();
       hud.begin(run);
       hud.visible(true);
@@ -123,7 +123,7 @@
     const bests = GT.save.record(run);
     hud.visible(false);
     sound.scene(run.state === 'won' ? 'morning' : 'silence');
-    open(GT.screens.results(run, bests, { again: press(begin), menu: press(leave) }), 420);
+    open(GT.screens.results(run, bests, { again: press(() => begin(run.endless)), menu: press(leave) }), 420);
   }
 
   function choose() {

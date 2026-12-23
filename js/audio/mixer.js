@@ -111,10 +111,10 @@
     sing: 'sing', hymn: 'hymn', hymnhit: 'sting', lunge: 'lunge', coil: 'coil', whistle: () => play('whistle', { wet: 0.4, rate: 1 }), stomp: 'stomp', escaped: 'escaped', spike: 'spike',
     throw: (e, at) => play(e.a === 1 ? 'lance' : 'throw', at), swing: 'swing', mooring: 'mooring', ship: 'ship', lob: 'lob', sting: 'sting', dart: 'dart', undertow: 'undertow', maw: 'maw', saint: 'saint', peck: 'peck', hookburst: 'hookburst', splash: 'splash', wisp: 'dart',
     bolt: (e, at) => play('bolt', Object.assign(at, { gain: (at.gain || 1) * (e.b === 2 ? 0.4 : 1) })), blast: (e, at) => play(e.b ? 'depth' : 'blast', at),
-    ebb: (e) => { if (e.a < 5) play('ebb', { wet: 0.4, rate: 1 }); },
+    ebb: (e) => { if (e.a < GT.night.BELL) play('ebb', { wet: 0.4, rate: 1 }); },
     arrive: (e) => { if (e.a.boss) play('toll', { wet: 0.8, rate: 1 }); else if (e.a.elite) play('horn', { wet: 0.5, rate: 1 }); else play('escaped', { rate: 1.3 }); }, ring: () => play('sing', { gain: 2, wet: 0.6 }),
     slam: () => play('slam', { wet: 0.25 }), toll: () => play('toll', { wet: 0.5, rate: 1 }), dive: () => play('dive', { wet: 0.2 }), mark: () => play('mark'), erupt: () => play('erupt', { wet: 0.3 }),
-    phase: () => play('phase', { wet: 0.6, rate: 1 }), boss: (e) => { if (e.a === 'vigil') play('vigil', { wet: 0.5, rate: 1 }); }, dawn: () => play('dawn', { wet: 0.7, rate: 1 }),
+    phase: () => play('phase', { wet: 0.6, rate: 1 }), boss: (e) => { if (e.a === 'vigil') play('vigil', { wet: 0.5, rate: 1 }); }, dawn: () => play('dawn', { wet: 0.7, rate: 1 }), silence: () => play('silence', { wet: 0.7, rate: 1 }),
   };
 
   function hear(run) {
@@ -174,12 +174,14 @@
       const open = !paused && (run.state === 'level' || run.state === 'evolve');
       if (open !== choosing) { choosing = open; duck(open || paused); }
       // The music follows the tide, and how much trouble you are in.
-      mood.tide = Math.min(4, run.tide.index);
+      mood.tide = run.round ? 2 + (run.tides % 3) : Math.min(4, run.tide.index);
       const crowd = clamp(run.foes.length / 180, 0, 1), to = run.boss ? 0.6 + 0.2 * (run.boss.phase || 0) : clamp(0.06 + run.tide.swell * 0.42 + mood.tide * 0.08 + crowd * 0.24, 0, 1);
       mood.heat += (to - mood.heat) * Math.min(1, dt * 0.6);
     }
 
-    const name = wanted === 'night' && run && run.time > GT.night.BOSS_AT - 1.5 && (run.state === 'play' || run.state === 'level' || run.state === 'evolve') ? 'belfry' : wanted;
+    // The organ starts a breath before Old Belfry does, and stops with it.
+    const rings = run && (run.boss || (!run.calm && run.time - run.began > GT.night.bellAt(run.round) - 1.5));
+    const name = wanted === 'night' && rings && (run.state === 'play' || run.state === 'level' || run.state === 'evolve') ? 'belfry' : wanted;
     if (instruments.size < Object.keys(GT.score.INSTRUMENTS).length) return;
     if (!piece || piece.name !== name || afresh) { begin(name); afresh = false; }
     const p = GT.score.PIECES[piece.name];

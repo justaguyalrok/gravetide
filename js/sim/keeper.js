@@ -34,7 +34,7 @@
       k.safe = Math.max(k.safe, FLARE.time + 0.16);
       const radius = FLARE.radius * m.area * (0.8 + m.flare * 0.2);
       run.emit('flarestep', k.x, k.y, radius);
-      run.blast(k.x, k.y, radius, FLARE.damage * m.flare * (1 + run.time / 240), null, 230, (e) => { e.stun = Math.max(e.stun, e.def.elite || e.def.boss ? 0.12 : 0.6); });
+      run.blast(k.x, k.y, radius, FLARE.damage * m.flare * (1 + run.time / 240) * run.worth, null, 230, (e) => { e.stun = Math.max(e.stun, e.def.elite || e.def.boss ? 0.12 : 0.6); });
     }
     if (k.dash > 0) {
       const t = Math.min(dt, k.dash);

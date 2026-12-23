@@ -6,6 +6,8 @@
 //   4  a storm: harder rain, and lightning that throws long shadows
 //   5  dead calm, fog, and a sea that shines wherever it is touched
 //   and when Old Belfry walks, a little of everything
+//
+// In the later rounds of an endless night, whoever leads the tide brings the weather along.
 (function (GT) {
   'use strict';
 
@@ -20,6 +22,7 @@
     { mist: 1, wind: 0, rain: 0, storm: 0, gleam: 1, patch: 0.7 },
     { mist: 0.3, wind: 0.5, rain: 0.34, storm: 0.6, gleam: 0.5, patch: 0.3 },
   ];
+  const BRINGS = { drowned: 2, skitter: 1, eel: 2, brute: 3, chorister: 0, jelly: 4 };
   const CLEAR = { mist: 0, wind: 0.1, rain: 0, storm: 0, gleam: 0, patch: 0 };
 
   // Soft shapes that tile, built up from the grain at three sizes. make: turns a value from 0 to 1, and the dither, into a colour.
@@ -68,7 +71,7 @@
     strike(x, y, power) { if (power > this.flash) { this.flash = power; this.from = [x, y]; } }
 
     step(dt, run, v) {
-      const fine = run.state === 'dawn' || run.state === 'won', to = fine ? CLEAR : TIDES[run.tide.index], f = 1 - Math.exp(-dt * (fine ? 1.6 : 0.24)), { thrift } = v.fx;
+      const fine = run.state === 'dawn' || run.state === 'won' || run.calm > 0, to = fine ? CLEAR : TIDES[run.lead ? BRINGS[run.lead] : run.tide.index], f = 1 - Math.exp(-dt * (fine ? 1.6 : 0.24)), { thrift } = v.fx;
       for (const k in CLEAR) this[k] += (((k === 'mist' || k === 'patch') && thrift ? 0 : to[k]) - this[k]) * f;
       this.sparse = thrift ? 0.6 / thrift : 1;
       this.t += dt;

@@ -77,6 +77,10 @@
     for (const cents of o.spread || [-9, 0, 8]) tone(c, mix, Object.assign({}, o, { type: 'sawtooth', cents, g: (o.g || 0.5), vib: o.vib || [5.2, 14, 0.4] }));
   }
 
+  // Old Belfry coming down, and the chord of the morning, each note with where it sinks to if there is no morning.
+  const collapse = (c, o) => { strike(c, o, { f: 146.8, of: CHURCH, d: 2, g: 0.3 }); tone(c, o, { f: 80, to: 24, d: 1.6, g: 0.9 }); hiss(c, o, { kind: 'lowpass', f: 3000, to: 120, d: 1.5, g: 0.8 }); };
+  const MORNING = [[293.7], [370, 349.2], [440], [587.3], [740, 698.5], [880]];
+
   // name: [seconds, loudness when played, recipe, shortest gap between two in seconds]
   const R = {
     // ---- menus
@@ -153,7 +157,9 @@
     erupt: [2, 0.7, (c, o) => { tone(c, o, { f: 100, to: 22, d: 1.2, g: 1 }); hiss(c, o, { kind: 'lowpass', f: 3200, to: 120, d: 0.95, g: 1 }); tone(c, o, { type: 'sawtooth', f: 66, to: 42, a: 0.03, d: 1, g: 0.5, lp: 380, vib: [11, 70] }); ticks(c, o, 14, 0.06, { at: 0.1, f: 900, q: 1.6, d: 0.06, g: 0.4 }); }],
     phase: [3.4, 0.62, (c, o) => { strike(c, o, { f: 155.6, of: CHURCH, d: 3, g: 0.34 }); for (let i = 0; i < 14; i++) strike(c, o, { at: Math.random() * 0.5, f: 1500 + Math.random() * 3000, d: 0.3, g: 0.12 }); hiss(c, o, { kind: 'lowpass', f: 1800, to: 100, d: 0.9, g: 0.8 }); }],
     vigil: [2.4, 0.42, (c, o) => { for (const f of [293.7, 349.2, 440]) voice(c, o, { f, a: 0.9, hold: 0.3, d: 1, g: 0.2, mouth: [[650, 4, 1], [1100, 6, 0.6], [2700, 9, 0.2]] }); tone(c, o, { type: 'sawtooth', f: 73.4, a: 0.8, d: 1.2, g: 0.3, lp: 500 }); }],
-    dawn: [5, 0.7, (c, o) => { strike(c, o, { f: 146.8, of: CHURCH, d: 2, g: 0.3 }); tone(c, o, { f: 80, to: 24, d: 1.6, g: 0.9 }); hiss(c, o, { kind: 'lowpass', f: 3000, to: 120, d: 1.5, g: 0.8 }); [293.7, 370, 440, 587.3, 740, 880].forEach((f, i) => tone(c, o, { type: 'sawtooth', f, at: 0.5 + i * 0.07, a: 0.7, d: 3, g: 0.08, lp: 700, lpTo: 2400 })); }],
+    dawn: [5, 0.7, (c, o) => { collapse(c, o); MORNING.forEach(([f], i) => tone(c, o, { type: 'sawtooth', f, at: 0.5 + i * 0.07, a: 0.7, d: 3, g: 0.08, lp: 700, lpTo: 2400 })); }],
+    // The same chord, only it loses heart: its thirds sink to the minor, and the light goes out of it.
+    silence: [5, 0.7, (c, o) => { collapse(c, o); MORNING.forEach(([f, to], i) => tone(c, o, { type: 'sawtooth', f, to, slide: 2.4, at: 0.5 + i * 0.07, a: 0.7, d: 3, g: 0.08, lp: 2200, lpTo: 260 })); }],
   };
 
   // Renders a recipe to a buffer and evens out its peak.

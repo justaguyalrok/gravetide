@@ -10,7 +10,10 @@
   const fresh = () => ({
     version: VERSION,
     settings: { music: 0.6, sound: 0.8, shake: true, flashes: true, numbers: true },
-    records: { nights: 0, mornings: 0, bestTime: 0, bestLevel: 0, bestKills: 0, kills: 0, elites: 0, evolutions: 0, time: 0, fastestMorning: 0, damage: {} },
+    records: {
+      nights: 0, mornings: 0, bestTime: 0, bestLevel: 0, bestKills: 0, kills: 0, elites: 0, evolutions: 0, time: 0, fastestMorning: 0, damage: {},
+      endless: { nights: 0, bestTime: 0, bestLevel: 0, bestKills: 0, bells: 0 },
+    },
     seen: {}, // one-time hints already shown
   });
 
@@ -52,17 +55,20 @@
       }
     },
     // Folds a finished run into the lifetime records. Returns which bests it beat.
+    // An endless night counts towards the totals, but its bests are measured only against others of its kind.
     record(run) {
-      const r = store.data.records, s = run.stats, bests = {};
+      const r = store.data.records, s = run.stats, bests = {}, own = run.endless ? r.endless : r;
       r.nights++;
+      if (run.endless) own.nights++;
       if (run.state === 'won') {
         r.mornings++;
         if (!r.fastestMorning || run.time < r.fastestMorning) { r.fastestMorning = run.time; bests.fastestMorning = true; }
       }
-      const best = (key, v) => { if (v > r[key]) { bests[key] = r[key] > 0; r[key] = v; } };
+      const best = (key, v) => { if (v > own[key]) { bests[key] = own[key] > 0; own[key] = v; } };
       best('bestTime', run.time);
       best('bestLevel', run.level);
       best('bestKills', s.kills);
+      if (run.endless) best('bells', run.bells);
       r.kills += s.kills;
       r.elites += s.elites;
       r.evolutions += s.evolutions;

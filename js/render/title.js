@@ -10,6 +10,7 @@
 
   const MARGIN = 14; // spare columns either side, for the waves to pull in
   const TURN = TAU / 12.5; // how fast the beam goes round
+  const MOON = 96; // how far left of the tower the moon is painted in the sky
   const LOGO = { w: 302, h: 70 };
   const FIGURES = 8;
 
@@ -27,6 +28,7 @@
       this.tall = tall;
       this.hz = Math.round(tall ? Math.min(H * 0.55, H - 170) : Math.max(H * 0.633, Math.min(205, H - 88)));
       this.tx = Math.round(W * (tall ? 0.7 : 0.745));
+      this.mx = this.tx - (tall ? 0 : MOON); // behind the lantern when the window stands upright, clear of the menu
       this.ox = this.tx - T.towerX;
       this.px = Math.round(W * (tall ? 0.2 : 0.315)) - T.eyesX; // the belfry stands clear of the menu
       this.shoreY = H - (tall ? 100 : H < 330 ? 66 : 86);
@@ -53,7 +55,7 @@
       g.fillStyle = '#070f17';
       g.fillRect(0, 0, w, hz);
       if (hz > T.skyH) { g.fillStyle = '#3f6a6e'; for (let i = 0; i < 60; i++) g.fillRect(Math.floor(hash(i, 1, 9) * w), Math.floor(hash(i, 2, 9) * (hz - T.skyH)), 1, 1); }
-      g.drawImage(I.sky, ox + MARGIN, hz - T.skyH);
+      g.drawImage(I.sky, ox + MARGIN + this.mx - tx + MOON, hz - T.skyH);
       const cw = I.clouds.width;
       for (let x = ((-120 - drift) % cw) - cw; x < w; x += cw) if (x + cw > 0) g.drawImage(I.clouds, x, hz - 215);
       g.drawImage(I.parish, px + MARGIN, hz - I.parish.height);
@@ -138,7 +140,7 @@
     }
 
     glitter(ctx, W, hz, bottom, time, tx) {
-      const mx = tx - 96;
+      const { mx } = this;
       for (let i = 0; i < 74; i++) {
         const v = hash(i, 5, 3), moon = i < 34, d = Math.pow(v, 1.4) * (bottom - hz - 8), s = 0.8 + hash(i, 6, 3) * 1.6;
         if (Math.sin(time * s + i * 2.4) < 0.25) continue;

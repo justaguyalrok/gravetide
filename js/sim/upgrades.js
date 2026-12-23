@@ -2,7 +2,8 @@
 (function (GT) {
   'use strict';
 
-  const SLOTS = 4;
+  // Room for four weapons and four charms, and for one more of each once the bell has fallen.
+  const slots = (run) => (run.bells ? 5 : 4);
 
   const fmt = (key, v) => {
     if (key === 'cooldown' || key === 'duration') return `${v.toFixed(1)}s`;
@@ -34,7 +35,10 @@
 
   const pot = (run) => ({ type: 'pot', icon: 'kettle', name: 'Another pot', note: 'There is always time', text: 'More health, for good.', rows: [{ label: 'Health', from: `+${run.pots * 8}`, to: `+${run.pots * 8 + 8}` }] });
 
-  const key = (o) => o.type + (o.w ? o.w.id + o.up.id : o.id || '');
+  // Endless nights only: a finished weapon can still be handled better.
+  const practice = (w) => ({ type: 'practice', w, icon: w.id, form: w.form, name: 'Practice', note: GT.weaponName(w), text: 'This weapon hits harder, for good.', rows: [{ label: 'Damage', from: `+${w.practice * 15}%`, to: `+${w.practice * 15 + 15}%` }] });
+
+  const key = (o) => o.type + (o.w ? o.w.id + (o.up ? o.up.id : '') : o.id || '');
 
   // ------------------------------------------------------------- the draw
 
@@ -49,11 +53,11 @@
       if (w.form || w.level >= GT.MAX_WEAPON_LEVEL) continue;
       for (const up of w.def.upgrades) if ((w.taken[up.id] || 0) < up.max) pools.upgrade.push(upgrade(w, up));
     }
-    if (run.weapons.length < SLOTS) for (const id of Object.keys(GT.weapons)) if (!run.weapons.some((w) => w.id === id)) pools.weapon.push(newWeapon(id));
+    if (run.weapons.length < slots(run)) for (const id of Object.keys(GT.weapons)) if (!run.weapons.some((w) => w.id === id)) pools.weapon.push(newWeapon(id));
     for (const id of Object.keys(GT.charms)) {
       const held = run.charms.find((c) => c.id === id);
       if (held && held.level < GT.MAX_CHARM_LEVEL) pools.charm.push(charm(run, id));
-      else if (!held && run.charms.length < SLOTS) pools.newCharm.push(charm(run, id));
+      else if (!held && run.charms.length < slots(run)) pools.newCharm.push(charm(run, id));
     }
 
     // Two cards for the same weapon is a choice; three is a rut.
@@ -82,15 +86,20 @@
       if (g !== 'none' && !take(pools[g])) pools[g] = []; // nothing left there
     }
     // Nothing left to learn, or nearly
-    for (const extra of [resolve, supper, pot]) if (offers.length < 3) offers.push(extra(run));
+    const extras = [resolve(run), supper(run), pot(run)];
+    if (run.endless) extras.push(...run.weapons.filter((w) => w.form).map(practice));
+    while (offers.length < 3) if (!run.endless) offers.push(extras.shift()); else take(extras);
     // Shuffle, so the guaranteed card is not always the first.
     for (let i = offers.length - 1; i > 0; i--) { const j = rng.int(0, i), t = offers[i]; offers[i] = offers[j]; offers[j] = t; }
     return offers;
   };
 
   const ready = (run) => run.weapons.find((w) => w.form === 0 && w.level >= GT.MAX_WEAPON_LEVEL);
-  // A pearl waits for a finished weapon. Once all four have changed it has nothing to wait for.
-  GT.pearlOpens = (run) => run.pearls > 0 && (!!ready(run) || (run.weapons.length >= SLOTS && run.weapons.every((w) => w.form)));
+  // How many weapons, held or still to come, have yet to change.
+  const waiting = (run) => slots(run) - run.weapons.filter((w) => w.form).length;
+  // A pearl waits for a finished weapon. Once every weapon has changed it has nothing to wait for, and in an
+  // endless night neither has one that is left over.
+  GT.pearlOpens = (run) => run.pearls > 0 && (!!ready(run) || !waiting(run) || (run.endless && run.pearls > waiting(run)));
 
   // The longest-serving finished weapon goes first. Both answers are always offered.
   GT.evolutionOffers = function (run) {
@@ -115,7 +124,8 @@
       const held = run.charms.find((c) => c.id === o.id);
       if (held) held.level++; else run.charms.push({ id: o.id, level: 1 });
       run.refresh();
-    } else if (o.type === 'resolve') { run.resolve++; run.refresh(); }
+    } else if (o.type === 'practice') o.w.practice++;
+    else if (o.type === 'resolve') { run.resolve++; run.refresh(); }
     else if (o.type === 'pot') { run.pots++; run.refresh(); }
     else if (o.type === 'broth') run.mend(40);
     else if (o.type === 'spare') {
@@ -135,5 +145,6 @@
     }
   };
 
+  GT.slots = slots;
   GT.weaponName = (w) => (w.form === 1 ? w.def.light.name : w.form === 2 ? w.def.deep.name : w.def.name);
 })(window.GT = window.GT || {});

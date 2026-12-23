@@ -155,7 +155,7 @@
   GT.stepFoes = function (run, dt) {
     const k = run.keeper, foes = run.foes, level = run.tide.level, depth = GT.terrain.depth;
     const hw = run.view.w / 2 + 150, hh = run.view.h / 2 + 150;
-    const fade = Math.exp(-9 * dt), pace = GT.night.pace(run.time);
+    const fade = Math.exp(-9 * dt), pace = GT.night.pace(run.hour);
     for (let i = 0; i < foes.length; i++) {
       const e = foes[i], def = e.def;
       e.px = e.x; e.py = e.y;

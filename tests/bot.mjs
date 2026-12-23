@@ -69,7 +69,7 @@ export function play(GT, seed, options = {}) {
     if (run.state === 'level' || run.state === 'evolve') {
       if (!firstLevel) firstLevel = run.time;
       run.choose(pickCard(run));
-      if (++choices > 400) throw new Error('stuck on a choice');
+      if (++choices > limit) throw new Error('stuck on a choice');
       continue;
     }
     run.step(dt, think(dt));
@@ -78,7 +78,7 @@ export function play(GT, seed, options = {}) {
     if (run.boss && !bossAt) bossAt = run.time;
     if (run.state === 'dawn' && !bossEnd) bossEnd = run.time;
     if (options.each) options.each(run);
-    if (run.time >= nextLog) { nextLog += 60; log.push({ t: Math.round(run.time), lv: run.level, hp: Math.round(run.keeper.hp), foes: run.foes.length, kills: run.stats.kills, pearls: run.pearls, evo: run.stats.evolutions }); }
+    if (run.time >= nextLog) { nextLog += 60; log.push({ t: Math.round(run.time), lv: run.level, hp: Math.round(run.keeper.hp), foes: run.foes.length, kills: run.stats.kills, pearls: run.pearls, evo: run.stats.evolutions, taken: run.stats.taken }); }
   }
   return { run, log, peak, firstLevel, bossTime: bossEnd && bossAt ? bossEnd - bossAt : 0, bossLeft: run.boss ? run.boss.hp / run.boss.maxHp : null };
 }

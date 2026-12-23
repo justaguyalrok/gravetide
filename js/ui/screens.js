@@ -4,7 +4,7 @@
 (function (GT) {
   'use strict';
 
-  const { time: clock, count } = GT.util;
+  const { time: clock, count, ordinal } = GT.util;
   const { h, picture, rank } = GT.dom;
 
   const screen = (name, ...children) => h('section.screen.' + name, ...children);
@@ -20,7 +20,7 @@
 
   // ------------------------------------------------------------- main menu
 
-  const menu = (act) => screen('menu', h('nav', { 'aria-label': 'Main menu' }, item('Play', act.play, { 'data-first': true }), item('Logbook', act.logbook), item('Settings', act.settings)));
+  const menu = (act) => screen('menu', h('nav', { 'aria-label': 'Main menu' }, item('Play', act.play, { 'data-first': true }), item('Endless night', act.endless), item('Logbook', act.logbook), item('Settings', act.settings)));
 
   // ------------------------------------------------------------- settings
 
@@ -70,7 +70,7 @@
   // ------------------------------------------------------------- logbook
 
   function logbook(act) {
-    const r = GT.save.data.records, any = r.nights > 0;
+    const r = GT.save.data.records, e = r.endless, any = r.nights > 0, plain = r.nights > e.nights;
     const weapons = Object.keys(r.damage).filter((id) => GT.weapons[id] && r.damage[id] > 0).map((id) => ({ id, form: 0, name: GT.weapons[id].name, amount: r.damage[id] }));
     const spent = r.time >= 3600 ? `${Math.floor(r.time / 3600)} h ${Math.floor((r.time % 3600) / 60)} min` : `${Math.max(1, Math.round(r.time / 60))} min`;
     return screen('veil', h('div.pane.sheet', { style: { '--w': any ? 440 : 260 } },
@@ -79,7 +79,8 @@
         rows([
           ['Nights kept', count(r.nights)], ['Mornings seen', count(r.mornings)],
           r.fastestMorning ? ['Earliest morning', clock(r.fastestMorning)] : null,
-          ['Longest night', clock(r.bestTime)], ['Highest level', count(r.bestLevel)], ['Most slain in one night', count(r.bestKills)],
+          ...(plain ? [['Longest night', clock(r.bestTime)], ['Highest level', count(r.bestLevel)], ['Most slain in one night', count(r.bestKills)]] : []),
+          ...(e.nights ? [['Longest endless night', clock(e.bestTime)], ['Most bells silenced', count(e.bells)]] : []),
           ['Slain in all', count(r.kills)], ['Time on the shore', spent],
         ]),
         dealt(weapons))
@@ -91,7 +92,7 @@
 
   function pause(run, act) {
     const kit = [
-      ...run.weapons.map((w) => [picture('mini.' + w.id, w.form), GT.weaponName(w), rank(w.level, GT.MAX_WEAPON_LEVEL)]),
+      ...run.weapons.map((w) => [picture('mini.' + w.id, w.form), GT.weaponName(w), w.practice ? h('b.num', `+${w.practice * 15}%`) : rank(w.level, GT.MAX_WEAPON_LEVEL)]),
       ...run.charms.map((c) => { const d = GT.charms[c.id]; return [picture('mini.' + c.id), d.name, rank(c.level, GT.MAX_CHARM_LEVEL)]; }),
     ];
     return screen('veil', h('div.pane.sheet', { style: { '--w': 380 } },
@@ -122,7 +123,8 @@
 
   function evolve(run, act) {
     const w = run.offers[0].w;
-    const what = w ? `Your ${w.def.name[0].toLowerCase() + w.def.name.slice(1)} can become one of two things.` : 'Every weapon you hold has changed already. This one is for you.';
+    const what = w ? `Your ${w.def.name[0].toLowerCase() + w.def.name.slice(1)} can become one of two things.`
+      : run.weapons.every((q) => q.form) ? 'Every weapon you hold has changed already. This one is for you.' : 'You carry pearls enough for every weapon. This one is for you.';
     return screen('veil.choice.evolve',
       h('div', h('h2.big', 'The pearl opens'), h('p.fog', { style: { 'margin-top': 'calc(5 * var(--u))' } }, what)),
       h('div.cards', run.offers.map((o, i) => card(o, i, act.pick))));
@@ -134,16 +136,16 @@
   const by = (name) => (name.startsWith('The ') ? 'the ' + name.slice(4) : name.startsWith('Old ') ? name : 'a ' + name[0].toLowerCase() + name.slice(1));
 
   function results(run, bests, act) {
-    const won = run.state === 'won', tide = Math.min(4, Math.floor(run.time / GT.night.TIDE)), s = run.stats;
+    const won = run.state === 'won', s = run.stats, tide = ` on the ${ordinal(run.tides)} tide`, ringing = ', with the bell still ringing';
     const what = won ? 'Old Belfry is down, and the sea has gone back to where it belongs.'
-      : run.fell ? `Taken by ${by(GT.foes[run.fell].name)}${run.time < GT.night.BOSS_AT ? ` on the ${GT.ORDINAL[tide]} tide` : ', with the bell still ringing'}.`
+      : run.fell ? `Taken by ${by(GT.foes[run.fell].name)}${!run.boss || run.endless ? tide : ''}${run.boss ? ringing : ''}.`
         : 'You leave the shore to the tide.';
     return screen('veil', h('div.pane.sheet', { style: { '--w': 440 } },
       h('div', h('h2.big', won ? 'Morning comes' : 'The light goes out'), h('p.fog', { style: { 'margin-top': 'calc(5 * var(--u))' } }, what)),
       h('div.scroll.halves', { tabindex: '-1' },
         rows([
           ['Time', clock(run.time), won ? bests.fastestMorning : bests.bestTime], ['Level', count(run.level), bests.bestLevel], ['Slain', count(s.kills), bests.bestKills],
-          ['Elites slain', count(s.elites)], ['Weapons evolved', count(s.evolutions)], ['Damage taken', count(s.taken)],
+          run.endless ? ['Bells silenced', count(run.bells), bests.bells] : null, ['Elites slain', count(s.elites)], run.endless ? null : ['Weapons evolved', count(s.evolutions)], ['Damage taken', count(s.taken)],
         ]),
         dealt(run.weapons.map((w) => ({ id: w.id, form: w.form, name: GT.weaponName(w), amount: w.dealt })))),
       h('div.foot', item(won ? 'Another night' : 'Try again', act.again, { 'data-first': true }), item('Main menu', act.menu))));
