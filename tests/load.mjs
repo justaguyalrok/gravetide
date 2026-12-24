@@ -9,7 +9,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const SIM = [
   'js/core/util.js', 'js/core/save.js', 'js/core/pace.js',
   'js/data/weapons.js', 'js/data/charms.js', 'js/data/foes.js', 'js/data/night.js', 'js/data/difficulties.js',
-  'js/data/places.js', 'js/data/parish.js', 'js/data/hulks.js', 'js/data/mile.js',
+  'js/data/places.js', 'js/data/parish.js', 'js/data/hulks.js', 'js/data/mile.js', 'js/data/news.js',
   'js/sim/terrain.js', 'js/sim/ice.js', 'js/sim/street.js', 'js/sim/grid.js', 'js/sim/keeper.js',
   'js/sim/foes.js', 'js/sim/frozen.js', 'js/sim/promenade.js', 'js/sim/boss.js', 'js/sim/patience.js', 'js/sim/lamplighter.js',
   'js/sim/arsenal.js', 'js/sim/upgrades.js', 'js/sim/director.js', 'js/sim/run.js',

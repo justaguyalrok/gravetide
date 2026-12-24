@@ -106,8 +106,8 @@
   };
 
   class View {
-    constructor(id, open) {
-      this.id = id; this.open = open;
+    constructor(id, open, empty) {
+      this.id = id; this.open = open; this.empty = empty;
       this.canvas = h('canvas', { 'aria-hidden': 'true' });
       this.el = h('div.view', this.canvas);
       this.g = this.canvas.getContext('2d');
@@ -136,7 +136,7 @@
       g.drawImage(img, W, c.top, W, H, 0, 0, W, H);
       live.before(g, t, k, c, this.held);
       if (k < 1) { g.globalAlpha = (1 - k) * (this.open ? 0.42 : 0.74); g.fillStyle = '#050b10'; g.fillRect(0, 0, W, H); g.globalAlpha = 1; }
-      if (k > 0) this.keeper(g, Math.min(c.x - left, w - 15), c.y - top, Math.ceil(k * 4) / 4);
+      if (k > 0 && !this.empty) this.keeper(g, Math.min(c.x - left, w - 15), c.y - top, Math.ceil(k * 4) / 4);
     }
     // She comes with her light, a step at a time.
     keeper(g, x, y, k) {
@@ -150,5 +150,5 @@
     }
   }
 
-  GT.postcards = { view: (id, open) => new View(id, open) };
+  GT.postcards = { view: (id, open, empty) => new View(id, open, empty) }; // empty: without the keeper
 })(window.GT = window.GT || {});

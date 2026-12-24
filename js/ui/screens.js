@@ -20,7 +20,28 @@
 
   // ------------------------------------------------------------- main menu
 
-  const menu = (act) => screen('menu', h('nav', { 'aria-label': 'Main menu' }, item('Play', act.play, { 'data-first': true }), item('Endless night', act.endless), item('Logbook', act.logbook), item('Settings', act.settings)));
+  const menu = (act) => screen('menu', h('nav', { 'aria-label': 'Main menu' }, item('Play', act.play, { 'data-first': true }), item('Endless night', act.endless), item('Logbook', act.logbook), item('Settings', act.settings)),
+    h('button.item.small', { onclick: act.news }, 'What’s new'));
+
+  // ------------------------------------------------------------- what is new
+
+  function news(act) {
+    const views = [];
+    const sight = (id) => {
+      const p = GT.places[id], view = GT.postcards.view(id, true, true);
+      views.push(view);
+      return h('div', view.el, h('b', p.name), h('p.fog', p.motto));
+    };
+    const el = screen('veil', h('div.pane.sheet', { style: { '--w': 360 } },
+      h('h2', 'What’s new'),
+      h('div.scroll.news', { tabindex: '-1' }, GT.news.map((u) => h('article',
+        h('header', h('b', u.title), h('span.fog', u.date)),
+        u.places ? h('div.sights', u.places.map(sight)) : null,
+        h('ul', u.lines.map((line) => h('li', line)))))),
+      h('div.foot', item('Back', act.back, { 'data-first': true }))));
+    el.tick = (dt, still) => { for (const v of views) v.step(dt, true, still); };
+    return el;
+  }
 
   // ------------------------------------------------------------- where to keep the lamp
 
@@ -209,5 +230,5 @@
       h('div.foot', item(won ? 'Another night' : 'Try again', act.again, { 'data-first': true }), item('Main menu', act.menu))));
   }
 
-  GT.screens = { menu, places, settings, logbook, pause, levelUp, evolve, results };
+  GT.screens = { menu, news, places, settings, logbook, pause, levelUp, evolve, results };
 })(window.GT = window.GT || {});

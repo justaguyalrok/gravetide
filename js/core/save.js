@@ -18,6 +18,7 @@
     last: 'parish', // the place where the lamp was kept last, and
     difficulty: 'medium', // how hard a night it was
     seen: {}, // one-time hints already shown
+    news: 0, // how many updates of the game there had been when the log of them was last shown
   });
 
   // Fills gaps in an older or damaged save without discarding what is there.
@@ -54,6 +55,7 @@
   const store = {
     data: fresh(),
     persistent: true,
+    known: false, // whether somebody has played here before
     load() {
       let text = null;
       try {
@@ -61,6 +63,7 @@
       } catch (e) {
         store.persistent = false;
       }
+      store.known = !!text;
       return store.restore(text);
     },
     restore(text) {
@@ -111,10 +114,17 @@
       store.write();
       return beaten;
     },
+    // Whether somebody who has played before has yet to be told of the newest of so many updates. To ask is to tell them, and
+    // whoever is new has missed nothing.
+    missed(count) {
+      const { data } = store, missed = store.known && data.news < count;
+      data.news = Math.max(data.news, count);
+      if (missed) store.write();
+      return missed;
+    },
     reset() {
-      const settings = store.data.settings;
-      store.data = fresh();
-      store.data.settings = settings;
+      const { settings, news } = store.data;
+      store.data = Object.assign(fresh(), { settings, news });
       store.write();
     },
   };

@@ -49,7 +49,7 @@
   const press = (fn) => () => { if (performance.now() < ready) return; sound.play('press'); fn(); };
 
   function menu() {
-    open(GT.screens.menu({ play: press(() => choosePlace(false)), endless: press(() => choosePlace(true)), logbook: press(logbook), settings: press(() => settings(menu)) }));
+    open(GT.screens.menu({ play: press(() => choosePlace(false)), endless: press(() => choosePlace(true)), logbook: press(logbook), settings: press(() => settings(menu)), news: press(news) }));
   }
   function choosePlace(endless) {
     const { data } = GT.save;
@@ -64,6 +64,9 @@
   }
   function logbook() {
     open(GT.screens.logbook({ back: press(menu), erase: press(() => { GT.save.reset(); logbook(); }) }));
+  }
+  function news() {
+    open(GT.screens.news({ back: press(menu) }));
   }
   function pause() {
     if (!run || run.state !== 'play' || wipe) return;
@@ -316,7 +319,7 @@
     const wait = document.getElementById('wait');
     try {
       GT.save.load();
-      if (calm.matches && !localStorageHas()) GT.save.data.settings.shake = GT.save.data.settings.flashes = false;
+      if (calm.matches && !GT.save.known) GT.save.data.settings.shake = GT.save.data.settings.flashes = false;
       const fonts = ['10px Keeper', 'bold 10px Keeper', '21px "Gothic 12"', '43px "Gothic 24"'].map((f) => document.fonts.load(f));
       await Promise.all([GT.sprites.load(), ...fonts]);
     } catch (e) {
@@ -342,11 +345,10 @@
     listen();
     wait.remove();
     sound.scene('menu');
-    menu();
+    if (GT.save.missed(GT.news.length)) news(); else menu();
     last = performance.now();
     requestAnimationFrame(frame);
   }
-  function localStorageHas() { try { return !!localStorage.getItem('gravetide.save'); } catch (e) { return false; } }
 
   // Lets the browser tests look inside.
   GT.debug = { get run() { return run; }, get view() { return view; }, get shown() { return shown; } };

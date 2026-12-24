@@ -23,7 +23,7 @@ function pen(canvas) {
 
 class Element {
   constructor(tag) {
-    Object.assign(this, { tag, children: [], dataset: {}, width: 300, height: 150, clientWidth: 392, clientHeight: 208, textContent: '', offsetParent: null });
+    Object.assign(this, { tag, nodeType: 1, children: [], dataset: {}, width: 300, height: 150, clientWidth: 392, clientHeight: 208, textContent: '', offsetParent: null });
     this.style = { setProperty: none, removeProperty: none };
     this.classList = { add: none, remove: none, toggle: none, contains: () => false };
   }

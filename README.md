@@ -83,6 +83,12 @@ The logbook keeps the records of endless nights apart from the rest.
 
 The game appears at https://justaguyalrok.github.io/gravetide/ within about ten minutes, and every later push to `main` updates it. The empty `.nojekyll` file tells Pages to serve everything exactly as it is.
 
+### Tell people what is new
+
+"What's new" on the title screen opens a log of every update. Whoever has played before is shown it once, the first time they come back after an update; newcomers are not.
+
+Before a change goes to `main`, add an entry at the top of `js/data/news.js`: the date, a title and a few short lines. If the update brings a new place, name it under `places` and its picture appears too. The game does the rest.
+
 ## Settings and saves
 
 Screen shake, bright flashes and damage numbers can each be turned off in Settings. If your system asks for reduced motion, shake and flashes start turned off.
@@ -94,7 +100,7 @@ Settings and the logbook are kept in the browser's local storage under the key `
 | Path | What it holds |
 | --- | --- |
 | `index.html` | The page. It loads every script in order, so a new script needs a line here. |
-| `js/data/` | Weapons, charms, enemies, difficulties, the clock of a night, and a file for each place with its timetable and its words. Most balancing happens here. |
+| `js/data/` | Weapons, charms, enemies, difficulties, the clock of a night, the log of updates (`news.js`), and a file for each place with its timetable and its words. Most balancing happens here. |
 | `js/sim/` | The rules. Nothing in here draws or makes a sound, so it also runs in Node. `ice.js` is the rule of the Winter Hulks, `frozen.js` its enemies, and `patience.js` its master; for the Unlit Mile these are `street.js`, `promenade.js` and `lamplighter.js`. `boss.js` is Old Belfry. |
 | `js/render/` | Ground, water, weather, light, sprites and effects on the canvas. See below. |
 | `js/ui/`, `css/` | The display during play, the menus, the living postcards and the other screens. |
@@ -102,7 +108,7 @@ Settings and the logbook are kept in the browser's local storage under the key `
 | `js/core/` | Small helpers, saving, keyboard, mouse and touch input, and a watch on whether the machine is keeping up. |
 | `js/main.js` | The loop that ties the rest together. |
 | `assets/` | Sprite sheets and fonts, written by the programs in `tools/art/`. |
-| `tests/` | Tests of the rules, of whether everything in them can be seen and heard, and of where the keys lead; and an automated player. |
+| `tests/` | Tests of the rules, of the log of updates, of whether everything in them can be seen and heard, and of where the keys lead; and an automated player. |
 
 The game loop advances the rules in fixed steps of 1/60 second. The rules report what happened as a list of events, and the drawing, sound and display each react to that list.
 
