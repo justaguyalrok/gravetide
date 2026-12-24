@@ -84,6 +84,12 @@
     murk: { cool: 4, fray: 6, rise: 5, ramp: [[8, '#26403b', 0.4], [44, '#41635a', 0.56], [96, '#6b8d78', 0.72], [150, '#9cb795', 0.86]] },
   };
 
+  // What dust there is where the ground is not sand. The kind is still called dust.
+  const DUST = {
+    sand: HAZE.dust.ramp,
+    snow: [[8, '#5f7788', 0.3], [44, '#8ba3b0', 0.5], [92, '#b9cdd3', 0.7], [150, '#e6f1f1', 0.88]],
+  };
+
   const number = (kinds) => Object.fromEntries(Object.keys(kinds).map((k, i) => [k, i + 1]));
 
   // ------------------------------------------------------------- a field
@@ -130,6 +136,8 @@
       this.wind = 0; // pixels a rising thing is carried sideways, once every few ticks
       this.clear();
     }
+    // Changes the colours of one kind.
+    dye(kind, ramp) { for (const [from, hex, a] of ramp) this.lut.fill(pack(hex, a), (kind << 8) + from + 6, (kind + 1) << 8); }
     clear() { this.cell.fill(0); this.lo.fill(NONE); this.hi.fill(-NONE); this.holds.fill(0); }
 
     // Moves the window so that it covers a view W by H with its corner at (ox, oy).
@@ -401,6 +409,7 @@
   GT.Field = Field;
   GT.Sheet = Sheet;
   GT.KINDS = { glow: GLOW, haze: HAZE };
+  GT.DUST = DUST;
   GT.G = number(GLOW); // the kinds by name: GT.G.flame, GT.Z.smoke
   GT.Z = number(HAZE);
   GT.paint = { pack, grain, polar, BAYER, NONE, slide, add };

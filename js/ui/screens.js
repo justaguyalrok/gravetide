@@ -5,7 +5,7 @@
   'use strict';
 
   const { time: clock, count, ordinal } = GT.util;
-  const { h, picture, rank } = GT.dom;
+  const { h, picture, drawing, rank } = GT.dom;
 
   const screen = (name, ...children) => h('section.screen.' + name, ...children);
   const item = (text, act, props) => h('button.item', Object.assign({ onclick: act }, props), text);
@@ -21,6 +21,61 @@
   // ------------------------------------------------------------- main menu
 
   const menu = (act) => screen('menu', h('nav', { 'aria-label': 'Main menu' }, item('Play', act.play, { 'data-first': true }), item('Endless night', act.endless), item('Logbook', act.logbook), item('Settings', act.settings)));
+
+  // ------------------------------------------------------------- where to keep the lamp
+
+  // A small sun for each difficulty: risen on those on which somebody has seen the morning in this place.
+  const SUN = ['....#....', '.#.....#.', '...###...', '..#####..', '#.#####.#', '.........', '#########'], RISEN = { '#': '#f7da7e' }, SET = { '#': '#2b4a52' };
+  function suns(id) {
+    const all = Object.values(GT.difficulties), seen = all.filter((d) => GT.save.of(id, d.id).mornings);
+    return h('div.suns', { role: 'img', 'aria-label': seen.length ? `Morning seen on ${seen.map((d) => d.name).join(', ')}` : 'No morning seen yet' }, all.map((d) => drawing(SUN, seen.includes(d) ? RISEN : SET)));
+  }
+
+  // How hard the night is to be: four answers, and a line about the one that is chosen.
+  function levels(chosen, turned) {
+    const all = Object.values(GT.difficulties), back = (d) => d.back && Object.values(GT.save.data.records.places).some((b) => b.on[d.id] && b.on[d.id].mornings);
+    const lines = all.map((d) => h('p.fog', { id: 'level-' + d.id }, back(d) ? d.back : d.line));
+    const answers = all.map((d) => {
+      const input = h('input', { type: 'radio', name: 'difficulty', value: d.id, 'aria-describedby': 'level-' + d.id });
+      input.checked = d.id === chosen;
+      input.addEventListener('change', () => { show(d.id); turned(d.id); });
+      return h('label', { 'data-level': d.id }, input, d.name);
+    });
+    const show = (id) => all.forEach((d, i) => { for (const e of [lines[i], answers[i]]) e.classList.toggle('on', d.id === id); });
+    show(chosen);
+    return [h('div.levels', { role: 'radiogroup', 'aria-label': 'Difficulty' }, answers), h('div.lines', lines)];
+  }
+
+  // A card for each place, with a picture that looks out on it.
+  function shore(p, i, endless, here, pick) {
+    const all = GT.save.of(p.id), open = GT.isOpen(p, GT.save.data.records), view = GT.postcards.view(p.id, open);
+    // What became of the nights there on this difficulty
+    const past = (level) => {
+      const b = GT.save.of(p.id, level), own = endless ? b.endless : b;
+      return !open ? h('p.shut', p.opens.say)
+        : own.bestTime ? rows([['Longest night', clock(own.bestTime)], endless ? [p.words.tally, count(own.bells)] : ['Mornings', count(b.mornings)]])
+          : all.nights ? h('p.shut', 'No record yet.') : h('div.of.new', 'New');
+    };
+    let foot = h('div');
+    const el = h('button.card.place', { style: { '--i': i }, disabled: !open, 'data-place': p.id, 'data-first': here, onclick: () => pick(p.id) },
+      view.el, h('div.about', h('div.display', p.name), h('p.fog', p.motto), foot));
+    if (all.mornings && !endless) view.el.append(suns(p.id));
+    el.view = view;
+    el.show = (level) => { const next = past(level); foot.replaceWith(next); foot = next; };
+    return el;
+  }
+  // act.pick(place) begins a night there; act.level(difficulty) is told whenever that has changed.
+  function places(endless, last, level, act) {
+    const here = GT.isOpen(GT.placeOf(last), GT.save.data.records) ? GT.placeOf(last) : GT.places.parish, chosen = GT.difficultyOf(level).id;
+    const cards = Object.values(GT.places).map((p, i) => shore(p, i, endless, p === here, act.pick)), show = (id) => { for (const c of cards) c.show(id); };
+    show(chosen);
+    const el = screen('veil.choice.shores',
+      h('div', h('h2', endless ? 'Endless night' : 'Choose a shore'), levels(chosen, (id) => { show(id); act.level(id); })),
+      h('div.cards', cards),
+      item('Back', act.back));
+    el.tick = (dt, still) => { for (const c of cards) c.view.step(dt, c === document.activeElement, still); };
+    return el;
+  }
 
   // ------------------------------------------------------------- settings
 
@@ -80,8 +135,9 @@
           ['Nights kept', count(r.nights)], ['Mornings seen', count(r.mornings)],
           r.fastestMorning ? ['Earliest morning', clock(r.fastestMorning)] : null,
           ...(plain ? [['Longest night', clock(r.bestTime)], ['Highest level', count(r.bestLevel)], ['Most slain in one night', count(r.bestKills)]] : []),
-          ...(e.nights ? [['Longest endless night', clock(e.bestTime)], ['Most bells silenced', count(e.bells)]] : []),
+          ...(e.nights ? [['Longest endless night', clock(e.bestTime)], ['Most masters brought down', count(e.bells)]] : []),
           ['Slain in all', count(r.kills)], ['Time on the shore', spent],
+          ...Object.values(GT.places).filter((p) => GT.save.of(p.id).nights).map((p) => [p.name, suns(p.id)]),
         ]),
         dealt(weapons))
         : h('p.fog', 'Nothing written yet. Keep the lamp through a night and it will be entered here.'),
@@ -96,7 +152,7 @@
       ...run.charms.map((c) => { const d = GT.charms[c.id]; return [picture('mini.' + c.id), d.name, rank(c.level, GT.MAX_CHARM_LEVEL)]; }),
     ];
     return screen('veil', h('div.pane.sheet', { style: { '--w': 380 } },
-      h('h2', 'Paused'),
+      h('div', h('h2', 'Paused'), h('p.fog', { style: { 'margin-top': 'calc(3 * var(--u))' } }, `${run.place.name} on ${run.difficulty.name}`)),
       h('div.halves.scroll', { tabindex: '-1' },
         h('div.foot', { style: { 'flex-direction': 'column', gap: 'calc(2 * var(--u))' } }, item('Resume', act.resume, { 'data-first': true }), item('Settings', act.settings), sure('Abandon', 'Abandon the night?', act.abandon)),
         h('div.kit', kit.map(([icon, name, r]) => h('div', icon, h('span', name), r))))));
@@ -135,21 +191,23 @@
   // "The bosun" -> "the bosun", "Grave eel" -> "a grave eel", "Old Belfry" stays as it is.
   const by = (name) => (name.startsWith('The ') ? 'the ' + name.slice(4) : name.startsWith('Old ') ? name : 'a ' + name[0].toLowerCase() + name.slice(1));
 
-  function results(run, bests, act) {
-    const won = run.state === 'won', s = run.stats, tide = ` on the ${ordinal(run.tides)} tide`, ringing = ', with the bell still ringing';
-    const what = won ? 'Old Belfry is down, and the sea has gone back to where it belongs.'
-      : run.fell ? `Taken by ${by(GT.foes[run.fell].name)}${!run.boss || run.endless ? tide : ''}${run.boss ? ringing : ''}.`
-        : 'You leave the shore to the tide.';
+  // opened: the places that this night has opened
+  function results(run, bests, opened, act) {
+    const won = run.state === 'won', s = run.stats, w = run.place.words, tide = ` on the ${ordinal(run.tides)} ${w.tide}`;
+    const what = won ? [w.won, run.difficulty.won].filter(Boolean).join(' ')
+      : run.fell ? `Taken by ${by((GT.foes[run.fell] || GT.harms[run.fell]).name)}${!run.boss || run.endless ? tide : ''}${run.boss ? ', ' + w.still : ''}.`
+        : w.leave;
     return screen('veil', h('div.pane.sheet', { style: { '--w': 440 } },
-      h('div', h('h2.big', won ? 'Morning comes' : 'The light goes out'), h('p.fog', { style: { 'margin-top': 'calc(5 * var(--u))' } }, what)),
+      h('div', h('h2.big', won ? 'Morning comes' : 'The light goes out'), h('p.fog', { style: { 'margin-top': 'calc(5 * var(--u))' } }, what),
+        opened.map((p) => h('p.opened', `${p.name} ${p.name.endsWith('s') ? 'are' : 'is'} open to you now.`))),
       h('div.scroll.halves', { tabindex: '-1' },
         rows([
-          ['Time', clock(run.time), won ? bests.fastestMorning : bests.bestTime], ['Level', count(run.level), bests.bestLevel], ['Slain', count(s.kills), bests.bestKills],
-          run.endless ? ['Bells silenced', count(run.bells), bests.bells] : null, ['Elites slain', count(s.elites)], run.endless ? null : ['Weapons evolved', count(s.evolutions)], ['Damage taken', count(s.taken)],
+          ['Difficulty', run.difficulty.name], ['Time', clock(run.time), won ? bests.fastestMorning : bests.bestTime], ['Level', count(run.level), bests.bestLevel], ['Slain', count(s.kills), bests.bestKills],
+          run.endless ? [w.tally, count(run.bells), bests.bells] : null, ['Elites slain', count(s.elites)], run.endless ? null : ['Weapons evolved', count(s.evolutions)], ['Damage taken', count(s.taken)],
         ]),
         dealt(run.weapons.map((w) => ({ id: w.id, form: w.form, name: GT.weaponName(w), amount: w.dealt })))),
       h('div.foot', item(won ? 'Another night' : 'Try again', act.again, { 'data-first': true }), item('Main menu', act.menu))));
   }
 
-  GT.screens = { menu, settings, logbook, pause, levelUp, evolve, results };
+  GT.screens = { menu, places, settings, logbook, pause, levelUp, evolve, results };
 })(window.GT = window.GT || {});

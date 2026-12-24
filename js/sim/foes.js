@@ -150,12 +150,13 @@
   }
   GT.hymn = hymn;
 
+  GT.brains = brains;
   GT.setVelocity = (x, y) => { vx = x; vy = y; };
 
   GT.stepFoes = function (run, dt) {
-    const k = run.keeper, foes = run.foes, level = run.tide.level, depth = GT.terrain.depth;
+    const k = run.keeper, { foes, land } = run;
     const hw = run.view.w / 2 + 150, hh = run.view.h / 2 + 150;
-    const fade = Math.exp(-9 * dt), pace = GT.night.pace(run.hour);
+    const fade = Math.exp(-9 * dt), pace = GT.night.pace(run.hour) * run.difficulty.pace;
     for (let i = 0; i < foes.length; i++) {
       const e = foes[i], def = e.def;
       e.px = e.x; e.py = e.y;
@@ -170,7 +171,9 @@
         e.burnA += dt;
         if (e.burnA >= 0.5) { e.burnA -= 0.5; run.hurt(e, e.burn * 0.5, e.burnBy, 0, 0, 0); if (e.hp <= 0) continue; }
       }
-      if (((e.id + ((run.time * 6) | 0)) & 3) === 0) e.wet = depth(e.x, e.y, level) > 0;
+      if (((e.id + ((run.time * 6) | 0)) & 3) === 0) e.wet = land.depth(e.x, e.y) > 0;
+
+      if (e.dunk > 0) { land.haul(e, dt); e.stun -= dt; continue; }
 
       const dx = k.x - e.x, dy = k.y - e.y, d = Math.hypot(dx, dy) || 0.01;
       vx = vy = 0;
@@ -179,6 +182,7 @@
         let v = def.speed * e.pace * pace * (e.wet ? def.swim : 1);
         if (e.slowT > 0) { e.slowT -= dt; v *= 1 - e.slow; }
         brains[def.brain](run, e, dt, dx, dy, d, v);
+        land.steer(e, vx, vy, dt);
         if (Math.abs(vx) > 3 && e.state !== 'coil') e.face = vx > 0 ? 1 : -1;
         else if (e.state === 'cast' || e.state === 'coil') e.face = dx > 0 ? 1 : -1;
       }
@@ -191,11 +195,13 @@
         if (e.x < k.x - hw) { e.x = e.px = k.x + hw - 30; } else if (e.x > k.x + hw) { e.x = e.px = k.x - hw + 30; }
         if (e.y < k.y - hh) { e.y = e.py = k.y + hh - 30; } else if (e.y > k.y + hh) { e.y = e.py = k.y - hh + 30; }
       }
-      if (def.damage && d < e.r + k.r && e.rise <= 0 && !e.hidden && e.stun <= 0) run.wound(def.damage * (e.state === 'lunge' ? 1.4 : 1), e.x, e.y, def);
+      if (def.damage && d < e.r + k.r && e.rise <= 0 && !e.hidden && e.stun <= 0 && run.wound(def.damage * (e.state === 'lunge' ? 1.4 : 1), e.x, e.y, def) && def.chills) k.cold = Math.max(k.cold, def.chills);
     }
   };
 
-  // Things thrown at the keeper.
+  // Things thrown at the keeper. Kinds that only one place knows are added to GT.hostiles, each a function that
+  // moves its own and says when it is over.
+  GT.hostiles = {};
   GT.stepHostile = function (run, dt) {
     const k = run.keeper, list = run.hostile;
     for (let i = list.length - 1; i >= 0; i--) {
@@ -224,7 +230,7 @@
         if (h.t > h.wait + 0.5) done = true;
       } else if (h.kind === 'mark') {
         if (h.t >= h.wait) { done = true; if (h.damage && Math.hypot(k.x - h.x, k.y - h.y) < h.r + 4) run.wound(h.damage, h.x, h.y, h.by); }
-      }
+      } else if (GT.hostiles[h.kind]) done = GT.hostiles[h.kind](run, h, dt);
       if (done && h.kind !== 'gone') { list[i] = list[list.length - 1]; list.pop(); }
     }
   };

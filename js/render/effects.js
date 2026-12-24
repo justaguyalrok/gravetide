@@ -20,13 +20,19 @@
     brute: ['#b8cbcd', '#879fb0', '#58708a', '#33445a'], oldbrute: ['#d2deb4', '#8fae8d', '#5c8470', '#2e5247'], bosun: ['#c37d45', '#96502f', '#663024', '#3b1d1b'],
     chorister: ['#fbf3d6', '#b8a88a', '#a33a40', '#66202f'], choirmaster: ['#fff4bf', '#e6a934', '#7350b0', '#2b1c4c'], eel: ['#c3cde0', '#7f8db4', '#4e5a86', '#30375a'],
     matriarch: ['#ffd0a8', '#f79c79', '#dd6655', '#66202f'], jelly: ['#dcc8ff', '#a585e0', '#7350b0', '#4a3079'], belfry: ['#d6d3b4', '#aeb097', '#7e8579', '#38444b'],
+    winterer: ['#c8c6b8', '#7f8a94', '#4d5a6a', '#2a3444'], haniver: ['#e4d2a8', '#b48f60', '#7c5a3e', '#46302a'], trypot: ['#c9c4b4', '#7d7f86', '#4a4a54', '#25242c'],
+    harpooner: ['#d8c9a8', '#8f7c60', '#564a3e', '#2b2a2e'], narwhal: ['#d2dadc', '#8d9ca6', '#566572', '#2d3a47'], breath: ['#ffffff', '#cfeef0', '#8cc8d2', '#4a8798'],
+    flenser: ['#dfe9ea', '#8a9aa6', '#4c5a6c', '#74303c'], whitebear: ['#ffffff', '#e6e3d2', '#b9b59e', '#7a786a'], figurehead: ['#ffe58a', '#d8a24a', '#8a5a3a', '#48302a'], unicorn: ['#ffeaa8', '#d9b45a', '#8a949c', '#3a4650'],
+    patience: ['#e4e8e2', '#a5afb2', '#6c7882', '#39434e'],
     wood: ['#c9a468', '#a07848', '#785235', '#31201c'], sand: ['#8a8874', '#63645a', '#4b524c', '#31393b'], sea: ['#eefbee', '#a9d6c4', '#5fa198', '#2f7076'], ash: ['#6f6a66', '#4a474a', '#2f2d33', '#1c1b21'],
     spark: ['#ffffff', '#fff4bf', '#fbdb74', '#e6a934'], fire: ['#fff4bf', '#fbd36c', '#ef9440', '#c4502a', '#7a2a1e'], storm: ['#ffffff', '#d6f3ff', '#8fd0f0', '#3f7fa8'], steel: ['#ffffff', '#dce8df', '#a0b4b5', '#6c818a'],
-    brine: ['#dcffe0', '#83e6b8', '#3cb592', '#1c7a6c'], violet: ['#ffffff', '#dcc8ff', '#a585e0', '#7350b0'], ink: ['#7350b0', '#4a3079', '#2b1c4c', '#160f2a'], soul: ['#f2fff2', '#c8f5dc', '#83cfb4', '#3f8f84'],
+    brine: ['#dcffe0', '#83e6b8', '#3cb592', '#1c7a6c'], ice: ['#ffffff', '#d2f0f0', '#8cc4d0', '#46788c'], violet: ['#ffffff', '#dcc8ff', '#a585e0', '#7350b0'], ink: ['#7350b0', '#4a3079', '#2b1c4c', '#160f2a'], soul: ['#f2fff2', '#c8f5dc', '#83cfb4', '#3f8f84'],
     blood: ['#ffd0a8', '#f79c79', '#dd6655', '#a33a40'], murk: ['#9cb795', '#6b8d78', '#41635a', '#26403b'],
     glass0: ['#dcffe0', '#83e6b8', '#3cb592'], glass1: ['#e6f6ff', '#8fd0f0', '#4a90c0'], glass2: ['#ffe0ea', '#f08fb0', '#c04a78'], glass3: ['#fffbd9', '#ffe58a', '#eebb45'],
   };
   for (const k of Object.keys(RAMPS)) RAMPS[k] = Uint32Array.from(RAMPS[k], (h) => pack(h));
+  // What flies up off the ground. Whatever that is, it goes by the name of sand.
+  const GRIT = { sand: RAMPS.sand, snow: Uint32Array.from(['#ffffff', '#d5e6e8', '#93b0bb', '#5a7888'], (h) => pack(h)) };
 
   const wild = (v) => (Math.random() - 0.5) * 2 * v;
 
@@ -38,8 +44,12 @@
       this.bits = Array.from({ length: MAX_BITS }, () => ({ ramp: null, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, life: 0, max: 1, g: 0, drag: 0, size: 1, glow: false, home: 0, trail: 0 }));
       this.thrift = 0; // how much ornament to go without: 0 none of it, 1 some, 2 most. See core/pace.js
       this.bright = true; // whether the whole picture may flash
+      this.land = null; // the rule of the place, which knows where there is water
+      this.under = () => false; // the same for a spot of the map: see easel.js
       this.clear();
     }
+    // Another night, perhaps somewhere else.
+    stand(land, grit) { this.land = land; RAMPS.sand = GRIT[grit]; this.haze.dye(GT.Z.dust, GT.DUST[grit]); }
     clear() {
       this.live = 0; // how many of the bits are in use
       this.tally = 7; // plain numbers that may still appear in this frame
@@ -133,7 +143,7 @@
       this.burst('sea', x, y, Math.round(5 + size * 12), speed || 60 + size * 70, { z: 2, drag: 0.8 });
       this.haze.disc(x, y - 2, 4.6 + size * 8, 215, GT.Z.spray, 2.8 + size * 4.6, 1.2, 0.85);
     }
-    wet(x, y) { return GT.terrain.depth(x | 0, y | 0, this.level || 0) > 0.012; }
+    wet(x, y) { return this.land !== null && this.land.depth(x | 0, y | 0) > 0.012; }
 
     // Blows on the same body in quick succession add up to one number.
     number(x, y, value, kind, owner) {
@@ -205,7 +215,7 @@
       if (this.thrift > 1) { fire = idle[0] > 1 && !(smoke && idle[1] >= idle[0]); smoke = smoke && !fire; }
       if (fire) { glow.step(idle[0]); idle[0] = 0; }
       if (smoke) { haze.step(idle[1]); idle[1] = 0; }
-      for (let i = 0; i < n; i++) { traces.step(this.level || 0); traces.flow(); }
+      for (let i = 0; i < n; i++) { traces.step(this.under); traces.flow(); }
       for (let i = 0; i < list.length; i++) {
         const a = list[i];
         if (a.t >= 0) { a.fn(Math.min(1, a.t / a.dur), this); if (a.once) a.dur = -1; }

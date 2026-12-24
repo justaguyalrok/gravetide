@@ -6,7 +6,7 @@
 
   class Grid {
     constructor(max) {
-      this.head = new Int32Array(COLS * ROWS);
+      this.head = new Int32Array(COLS * ROWS).fill(-1); // nobody anywhere, until it is built
       this.next = new Int32Array(max);
       this.x0 = 0;
       this.y0 = 0;

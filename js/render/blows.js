@@ -29,16 +29,18 @@
   };
   const STAIN = { ash: 'scorch', motes: null, dust: 'ash', halves: 'slime', rubble: 'slime', ice: 'salt', brine: 'wet', ink: 'ink' };
 
-  // Which picture shows it as it is now: a name and a frame, in GT.pose.
-  const pose = { name: '', frame: 0 };
+  // Which picture shows it as it is now: a name, and a frame. `poses` has what each does beside walking about, by its way of going about things.
+  const pose = { name: '', frame: 0, as(name, frame) { this.name = name; this.frame = frame; } };
+  const sing = (e, s) => { if (e.state === 'cast') pose.as(s + '.sing', Math.min(4, e.t * 6.5)); };
+  const poses = {
+    lunge(e, s) { if (e.state === 'coil') pose.as(s + '.coil', Math.min(3, e.t * 6)); else if (e.state === 'lunge') pose.as(s + '.lunge', e.t * 14); },
+    sing, conduct: sing,
+    scuttle(e) { if (e.state === 'wait') pose.frame = 0; },
+  };
   function look(e) {
-    const d = e.def, s = d.sprite;
-    pose.name = d.id === 'drowned' ? 'drowned' + e.variant : s;
-    pose.frame = e.anim * d.fps;
-    if (d.brain === 'lunge') {
-      if (e.state === 'coil') { pose.name = s + '.coil'; pose.frame = Math.min(3, e.t * 6); } else if (e.state === 'lunge') { pose.name = s + '.lunge'; pose.frame = e.t * 14; }
-    } else if ((d.brain === 'sing' || d.brain === 'conduct') && e.state === 'cast') { pose.name = s + '.sing'; pose.frame = Math.min(4, e.t * 6.5); }
-    else if (d.brain === 'scuttle' && e.state === 'wait') pose.frame = 0;
+    const d = e.def, act = poses[d.brain];
+    pose.as(d.variants ? d.sprite + e.variant : d.sprite, e.anim * d.fps);
+    if (act) act(e, d.sprite, pose);
     return pose;
   }
 
@@ -185,5 +187,5 @@
   }
 
   GT.sights = Object.assign(GT.sights || {}, see);
-  GT.blows = { look, tick, coat, ail, flash, element, SPARKS };
+  GT.blows = { look, poses, LEAVES, tick, coat, ail, flash, element, SPARKS };
 })(window.GT = window.GT || {});

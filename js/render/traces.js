@@ -1,4 +1,4 @@
-// What the night leaves behind on the shore: scorched sand, puddles, gouges and
+// What the night leaves behind on the ground: scorched sand, puddles, gouges and
 // footprints, which fade or are washed away; and the waves that run across the water.
 // Like the ground, both cover 1024 by 1024 pixels of the world and then repeat.
 (function (GT) {
@@ -8,7 +8,7 @@
   const { grain, NONE, slide } = GT.paint;
   const { clamp, TAU } = GT.util;
 
-  // Marks: one byte a pixel, kind << 5 | strength. ground.js knows what each kind looks like.
+  // Marks: one byte a pixel, kind << 5 | strength. The painters of the ground know what each kind looks like.
   const MARK = { scorch: 0, wet: 1, ink: 2, ash: 3, gouge: 4, lip: 5, slime: 6, salt: 7 };
   const STAY = 1.3; // seconds between one strength and the next, of which there are 31
 
@@ -39,8 +39,9 @@
     }
 
     // A few rows of marks fade each tick, so that the whole shore is gone over once in STAY seconds.
-    step(level) {
-      const { marks, used } = this, height = GT.terrain.height, sea = level * 255;
+    // under(i): whether there is water over a spot of the map.
+    step(under) {
+      const { marks, used } = this;
       this.share += SIZE / (STAY * 60);
       for (; this.share >= 1; this.share--) {
         const y = this.next = (this.next + 389) & MASK; // scattered, so that no line is seen to sweep down
@@ -49,7 +50,7 @@
         for (let i = y << 10, e = i + SIZE; i < e; i++) {
           const m = marks[i];
           if (!m) continue;
-          const s = (m & 31) - (height[i] < sea ? 9 : 1); // the sea makes short work of them
+          const s = (m & 31) - (under(i) ? 9 : 1); // the sea makes short work of them
           marks[i] = s > 0 ? (m & 224) | s : 0;
           any |= marks[i];
         }

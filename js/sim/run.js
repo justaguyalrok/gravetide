@@ -26,10 +26,12 @@
       this.time = 0;
       this.state = 'play'; // play, level, evolve, dying, dead, dawn, won
       this.endless = !!o.endless; // no morning comes, only more tides
+      this.place = GT.placeOf(o.place); // where the lamp is kept tonight, and
+      this.difficulty = GT.difficultyOf(o.difficulty); // how hard that is
       this.round = 0; // of tides, from one bell to the next
       this.began = 0; // when that started, and
       this.stood = 0; // how high the sea was then
-      this.tide = GT.night.tideAt(0);
+      this.tide = GT.night.tideAt(0, 0, 0, this.place.sea);
       this.tides = 1; // counted from the start of the night
       this.lead = null; // the kind that leads this one, in the later rounds
       this.bells = 0; // how often Old Belfry has been brought down
@@ -40,7 +42,7 @@
       this.need = need(1);
       this.owed = 0; // level-ups waiting to be chosen
       this.pearls = 0;
-      this.rerolls = 2;
+      this.rerolls = this.difficulty.redraws;
       this.offers = null;
       this.stats = { kills: 0, elites: 0, evolutions: 0, taken: 0, healed: 0, thieves: 0, from: {} };
       this.foes = [];
@@ -56,14 +58,15 @@
       this.uid = 1;
       this.boss = null;
       this.keeper = GT.makeKeeper(this.rng.range(0, 4096), this.rng.range(0, 4096));
+      this.land = GT.lands[this.place.land](this); // and what the ground does there
       this.refresh();
       this.keeper.hp = this.keeper.maxHp;
       this.director = new GT.Director(this);
       this.addWeapon(o.weapon || 'lamp');
-      // A few are already on the sand, so the first minute does not begin with a wait.
+      // A few are already about, so the first minute does not begin with a wait.
       for (let i = 0; i < 7; i++) {
         const a = (i / 7) * 6.283 + this.rng.range(-0.3, 0.3), r = 120 + (i % 3) * 26;
-        this.spawn('drowned', this.keeper.x + Math.cos(a) * r, this.keeper.y + Math.sin(a) * r * 0.8).rise = 0.5 + i * 0.16;
+        this.spawn(this.place.first, this.keeper.x + Math.cos(a) * r, this.keeper.y + Math.sin(a) * r * 0.8).rise = 0.5 + i * 0.16;
       }
     }
 
@@ -71,7 +74,7 @@
     get hour() { return GT.night.hourAt(this.round, this.time - this.began); }
 
     // What a shard is worth. The harder the dead are to put down, the more they leave behind.
-    get worth() { return Math.sqrt(GT.night.late(this.hour)); }
+    get worth() { return Math.sqrt(GT.night.late(this.hour)) * this.difficulty.worth; }
 
     emit(type, x, y, a, b, c) {
       this.events.push({ type, x, y, a, b, c });
@@ -100,6 +103,7 @@
       this.flow();
       if (this.state === 'dying' || this.state === 'dawn') return this.linger(dt);
 
+      this.land.step(dt);
       GT.stepKeeper(this, dt, input);
       this.director.step(dt);
       GT.stepFoes(this, dt);
@@ -126,7 +130,7 @@
         this.stood = this.tide.level;
       }
       if (rested) this.calm = 0;
-      this.tide = night.tideAt(this.time - this.began, this.round, this.stood);
+      this.tide = night.tideAt(this.time - this.began, this.round, this.stood, this.place.sea);
       this.tides = night.count(this.round, this.tide.index);
     }
 
@@ -163,7 +167,7 @@
     choose(i) {
       const offer = this.offers && this.offers[i];
       if (!offer) return false;
-      if (this.state === 'evolve') this.pearls--; else { this.owed--; this.mend(5); } // every level puts a little life back
+      if (this.state === 'evolve') this.pearls--; else { this.owed--; this.mend(5 * this.difficulty.mend); } // every level puts a little life back
       GT.takeOffer(this, offer);
       this.offers = null;
       this.state = 'play';
@@ -212,15 +216,17 @@
       e.slowT = Math.max(e.slowT, seconds);
     }
 
-    slay(e, w) {
+    // how: the event that tells of it, if it was not simply struck down.
+    slay(e, w, how) {
       e.hp = 0;
       const d = e.def;
       if (d.prop) return;
       this.stats.kills++;
-      this.emit('slain', e.x, e.y, e);
+      this.emit(how || 'slain', e.x, e.y, e);
       if (d.xp) this.dropGlass(e.x, e.y, d.xp * this.worth);
       if (d.hoard) for (let i = 0; i < d.hoard; i++) this.dropGlass(e.x + this.rng.range(-22, 22), e.y + this.rng.range(-16, 16), (this.time < 200 ? 3 : 5) * this.worth);
-      if (d.brood) for (let i = 0; i < d.brood; i++) this.spawn('skitter', e.x + this.rng.range(-16, 16), e.y + this.rng.range(-10, 10));
+      if (d.spill && !how) GT.spill(this, e);
+      if (d.brood) for (let i = 0; i < d.brood; i++) this.spawn(this.place.brood, e.x + this.rng.range(-16, 16), e.y + this.rng.range(-10, 10));
       if (d.elite) { this.stats.elites++; this.drop('pearl', e.x, e.y); }
       if (d.rare) { this.stats.thieves++; this.drop('pearl', e.x, e.y); }
       if (!d.elite && !d.boss && this.rng.chance(0.004)) this.drop('broth', e.x, e.y);
@@ -252,7 +258,7 @@
     wound(amount, x, y, by) {
       const k = this.keeper;
       if (k.safe > 0 || this.state !== 'play') return false;
-      const dmg = Math.min(k.hp, Math.max(1, amount * GT.night.menace(this.hour) - this.mods.armour));
+      const dmg = Math.min(k.hp, Math.max(1, amount * GT.night.menace(this.hour) * this.difficulty.harm - this.mods.armour));
       k.hp -= dmg;
       k.safe = 0.6;
       k.flash = 0.22;
@@ -287,6 +293,7 @@
 
     // Damages everything in a circle, falling off a little towards the rim.
     blast(x, y, radius, damage, w, knock, each) {
+      this.land.blow(x, y, radius, knock);
       for (const e of this.grid.near(x, y, radius).slice()) {
         const dx = e.x - x, dy = e.y - y, d = Math.hypot(dx, dy) || 1;
         this.hurt(e, damage * (1 - 0.3 * clamp(d / radius, 0, 1)), w, dx / d, dy / d, knock);
@@ -299,22 +306,23 @@
     // Whoever has a name keeps the health they were given for as long as an ordinary night lasts.
     // When an endless one brings them back, each is a match for the hour.
     healthOf(def) {
-      const { hour } = this, late = GT.night.late(hour);
+      const { hour } = this, late = GT.night.late(hour), { health, named } = this.difficulty;
       if (def.prop) return def.hp;
-      if (def.boss) return this.round ? def.hp * Math.pow(late, 0.65) : def.hp;
-      if (def.elite) return late > 1 ? Math.max(def.hp, NAMED) * Math.pow(late, 0.8) : def.hp;
-      return (def.hp * GT.night.toughness(hour)) / (def.rare ? Math.sqrt(late) : 1);
+      if (def.boss) return (this.round ? def.hp * Math.pow(late, 0.65) : def.hp) * named;
+      if (def.elite) return (late > 1 ? Math.max(def.hp, NAMED) * Math.pow(late, 0.8) : def.hp) * named;
+      return def.rare ? (def.hp * GT.night.toughness(hour)) / Math.sqrt(late) : def.hp * GT.night.toughness(hour) * health;
     }
 
     spawn(id, x, y) {
       if (this.foes.length >= MAX_FOES && !GT.foes[id].elite && !GT.foes[id].boss) return null;
-      const def = GT.foes[id], hp = this.healthOf(def);
+      const def = GT.foes[id], hp = this.healthOf(def), at = this.land.firm(def, x, y);
+      if (at) { x = at.x; y = at.y; }
       const e = {
         id: this.uid++, def, x, y, px: x, py: y, kx: 0, ky: 0, r: def.r, mass: def.mass, hp, maxHp: hp,
         face: x > this.keeper.x ? -1 : 1, anim: this.rng.range(0, 2), t: this.rng.range(0, 1), state: 'move', wet: false,
         flash: 0, flashNext: 0, slow: 0, slowT: 0, stun: 0, burn: 0, burnT: 0, burnA: 0, burnBy: null, frail: 0, guard: 1,
-        tick: [0, 0, 0, 0], ghost: def.brain === 'pulse' || def.prop || def.boss, hidden: false, rise: 0.35,
-        variant: id === 'drowned' ? this.rng.int(0, 2) : 0, wander: this.rng.range(0, 6.28), ax: 0, ay: 0, pace: this.rng.range(0.9, 1.12),
+        tick: [0, 0, 0, 0], ghost: def.brain === 'pulse' || def.brain === 'lurk' || def.prop || def.boss, hidden: false, rise: 0.35,
+        variant: def.variants ? this.rng.int(0, def.variants - 1) : 0, wander: this.rng.range(0, 6.28), ax: 0, ay: 0, pace: this.rng.range(0.9, 1.12),
       };
       this.foes.push(e);
       return e;
@@ -383,7 +391,7 @@
           this.owed++;
           this.need = need(this.level);
         }
-      } else if (g.kind === 'broth') this.mend(30);
+      } else if (g.kind === 'broth') this.mend(30 * this.difficulty.mend);
       else if (g.kind === 'magnet') { for (const o of this.drops) if (o.kind === 'glass') { o.pulled = true; o.speed = -60; } this.emit('magnet', k.x, k.y); }
       else if (g.kind === 'pearl') { this.pearls++; this.emit('pearl', k.x, k.y); }
       else if (g.kind === 'flare') {

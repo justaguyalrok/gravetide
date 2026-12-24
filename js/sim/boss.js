@@ -44,7 +44,7 @@
   GT.stepBoss = function (run, e, dt, dx, dy, d, v, toward) {
     const k = run.keeper, rng = run.rng;
     e.t += dt;
-    if (e.phase === undefined) { e.phase = Math.min(2, run.round); e.rest = 2.6; e.state = 'walk'; e.t = 0; e.guard = 1; }
+    if (e.phase === undefined) { e.phase = Math.min(2, run.round + run.difficulty.temper); e.rest = 2.6; e.state = 'walk'; e.t = 0; e.guard = 1; }
 
     // Wounds change its temper. When it has been brought down before, it comes back in the temper it left in.
     const share = e.hp / e.maxHp, want = share < 0.3 ? 2 : share < 0.65 ? 1 : 0;
@@ -155,6 +155,6 @@
     e.state = 'walk';
     e.t = 0;
     e.again = false;
-    e.rest = [1.5, 1.15, 0.8][e.phase] * run.rng.range(0.85, 1.2);
+    e.rest = [1.5, 1.15, 0.8][e.phase] * run.rng.range(0.85, 1.2) * run.difficulty.rest;
   }
 })(window.GT = window.GT || {});

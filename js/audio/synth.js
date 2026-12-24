@@ -82,6 +82,7 @@
   const MORNING = [[293.7], [370, 349.2], [440], [587.3], [740, 698.5], [880]];
 
   // name: [seconds, loudness when played, recipe, shortest gap between two in seconds]
+  // 'die.eel' is how an eel dies, and 'phase@hulks' what `phase` sounds like at the Hulks: the mixer looks for those first.
   const R = {
     // ---- menus
     move: [0.08, 0.16, (c, o) => { tone(c, o, { type: 'triangle', f: 920, to: 560, d: 0.035, g: 0.5 }); hiss(c, o, { f: 2600, d: 0.016, g: 0.35 }); }, 0.03],
@@ -177,5 +178,8 @@
     return b;
   }
 
-  GT.synth = { recipes: R, render, tone, hiss, strike, voice, CHURCH, GLASS, IRON };
+  R.ring = [R.sing[0], R.sing[1] * 2, R.sing[2], R.sing[3]]; // a great many of them at once
+
+  // events: which of the night's events make a sound, for whatever is not in the mixer's own list
+  GT.synth = { recipes: R, events: {}, render, tone, hiss, strike, voice, ticks, CHURCH, GLASS, IRON };
 })(window.GT = window.GT || {});

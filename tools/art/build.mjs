@@ -7,9 +7,13 @@ import { encodePNG, TAU } from './pixel.mjs';
 import { keeper } from './hero.mjs';
 import * as foes from './foes.mjs';
 import { belfry, BOSS_W, BOSS_H } from './boss.mjs';
+import * as H from './hulks.mjs';
+import * as F from './frozen.mjs';
+import { adrift, beached, ADRIFT, BEACHED } from './patience.mjs';
 import * as T from './things.mjs';
 import { icon, ICONS, CHANGING } from './icons.mjs';
 import { logo } from './logo.mjs';
+import { postcards, VIEW } from './postcards.mjs';
 import { titleLayers } from './title.mjs';
 import { numerals, ripple, flame, cloud, fang, FANGS } from './effects.mjs';
 import { PIECES, turned } from './pieces.mjs';
@@ -56,6 +60,45 @@ foot('prop.pew', [T.pew()]);
 foot('prop.fence', [T.fence()]);
 for (let i = 0; i < 6; i++) add(`litter${i}`, [T.litter(i)]);
 foot('creel', [T.creel()]);
+
+// The Winter Hulks: who walks there, and what stands about
+for (const v of [0, 1, 2]) foot(`winterer${v}`, range(8, (t) => F.winterer({ t, variant: v })), 15);
+foot('haniver', range(6, (t) => F.haniver({ t })));
+foot('trypot', range(8, (t) => F.trypot({ t })), 31);
+foot('harpooner', range(8, (t) => F.harpooner({ t })), 20);
+foot('harpooner.cast', [F.harpooner({ pull: 0.35 }), F.harpooner({ pull: 0.7 }), F.harpooner({ pull: 1 }), F.harpooner({ thrown: 1 }), F.harpooner({ thrown: 0.5 })], 20);
+foot('breath', range(8, (t) => F.breath({ t })), 21, 5);
+for (const old of [false, true]) {
+  const name = old ? 'unicorn' : 'narwhal', k = old ? 1.45 : 1;
+  foot(name, range(6, (t) => F.narwhal({ t, k, old })), Math.round(20 * k));
+  foot(`${name}.up`, [0.25, 0.55, 0.85].map((up) => F.narwhal({ up, k, old })), Math.round(20 * k));
+}
+foot('flenser', range(8, (t) => F.flenser({ t })), 40);
+foot('flenser.coil', [F.flenser({ wind: 0.4 }), F.flenser({ wind: 0.75 }), F.flenser({ wind: 1 })], 40);
+foot('flenser.cut', [F.flenser({ cut: 0.5 }), F.flenser({ cut: 0.85 }), F.flenser({ cut: 1 })], 40);
+foot('whitebear', range(8, (t) => F.whitebear({ t })), 48);
+foot('whitebear.coil', range(3, (t) => F.whitebear({ mode: 'coil', t: t * 1.5 })), 48);
+foot('whitebear.lunge', range(6, (t) => F.whitebear({ mode: 'lunge', t })), 48);
+foot('whitebear.rest', range(4, (t) => F.whitebear({ mode: 'rest', t })), 48);
+foot('figurehead', range(8, (t) => F.figurehead({ t })), 28, 7);
+foot('figurehead.sing', range(5, (t) => F.figurehead({ mode: 'sing', t: 0.1 + t })), 28, 7);
+for (let i = 0; i < 3; i++) { foot(`prop.mast${i}`, [H.mast(i)], [36, 13, 18][i], 6); foot(`prop.ridge${i}`, [H.ridge(i)], undefined, 5); }
+for (let i = 0; i < 2; i++) { foot(`prop.crates${i}`, [H.crates(i)], undefined, 5); foot(`prop.drift${i}`, [H.drift(i)], undefined, 2); }
+foot('prop.jaws', [H.jaws()], undefined, 6);
+foot('prop.skull', [H.skull()], undefined, 6);
+foot('prop.tent', [H.tent()], undefined, 6);
+foot('prop.sledge', [H.sledge()], undefined, 6);
+foot('prop.lantern', range(5, (t) => H.lantern(t)), 9, 5);
+foot('prop.cairn', [H.cairn()], undefined, 5);
+foot('prop.irons', [H.irons()], undefined, 5);
+foot('prop.capstan', [H.capstan()], undefined, 5);
+for (let i = 0; i < 6; i++) add(`scrap${i}`, [H.scrap(i)]);
+foot('cask', [H.cask()], undefined, 4);
+add('shot.spear', range(32, (t) => H.spear(t * TAU)));
+add('shot.shard', range(32, (t) => H.shard(t * TAU)));
+foot('shot.stuck', [H.stuck()], 13);
+for (let i = 0; i < 3; i++) foot(`shot.icicle${i}`, [H.icicle(i)], 11, [6, 10, 3][i]);
+for (let i = 0; i < 2; i++) foot(`shot.stump${i}`, [H.stump(i)], 15);
 
 for (let i = 0; i < 4; i++) add(`glass${i}`, range(6, (t) => T.glass(i, t)));
 add('pearl', range(8, (t) => T.pearl(t)));
@@ -127,10 +170,13 @@ function pack(entries, width) {
 }
 
 // Whatever walks has a sheet of its own, because the game makes tinted copies of the whole of it:
-// for bodies that are struck, burning, chilled or charred.
-const WALKS = /^(hero|drowned|skitter|brute|chorister|eel|jelly|thief|bosun|oldbrute|choirmaster|matriarch)/;
-const main = pack(Object.entries(set).filter(([name]) => !WALKS.test(name)), 1536);
-const walkers = pack(Object.entries(set).filter(([name]) => WALKS.test(name)), 1024);
+// for bodies that are struck, burning, chilled or charred. One sheet for each place.
+const PARISH = /^(hero|drowned|skitter|brute|chorister|eel|jelly|thief|bosun|oldbrute|choirmaster|matriarch)/;
+const HULKS = /^(winterer|haniver|trypot|harpooner|breath|narwhal|unicorn|flenser|whitebear|figurehead)/;
+const walks = (name) => PARISH.test(name) || HULKS.test(name);
+const main = pack(Object.entries(set).filter(([name]) => !walks(name)), 1536);
+const walkers = pack(Object.entries(set).filter(([name]) => PARISH.test(name)), 1024);
+const frozen = pack(Object.entries(set).filter(([name]) => HULKS.test(name)), 1024);
 
 const bossSet = {};
 for (const hurt of [false, true]) {
@@ -143,6 +189,18 @@ for (const hurt of [false, true]) {
   b('vigil', range(4, (t) => belfry({ tuck: 1, walk: 0, glow: 1, bell: Math.sin(t * TAU) * 0.5, hurt })));
 }
 const boss = pack(Object.entries(bossSet), BOSS_W * 10 + 10);
+
+const whale = {};
+for (const hurt of [false, true]) {
+  const p = hurt ? 'hurt.' : '', on = (name, frames, ax, ay) => { whale[p + name] = { frames, ax, ay }; };
+  const sea = (name, frames) => on(name, frames, 96, ADRIFT[1] - 3), ice = (name, frames) => on(name, frames, 118, BEACHED[1] - 6);
+  sea('adrift', range(6, (t) => adrift({ t, hurt })));
+  sea('aim', range(3, (t) => adrift({ t, hurt, raise: 1 })));
+  sea('ram', range(4, (t) => adrift({ t, hurt, fill: 1, brow: 1 })));
+  ice('beached', range(5, (t) => beached({ t, hurt })));
+  ice('gape', [0.35, 0.75, 1, 0.5].map((gape) => beached({ gape, hurt })));
+}
+const patience = pack(Object.entries(whale), BEACHED[0] * 7 + 7);
 
 // The same bodies once more, as rows of letters. A page opened straight from the disk may show a
 // picture but not read it, and the game has to know every pixel of a body to take it apart.
@@ -165,10 +223,20 @@ function spell(frame, colours) {
   if (colours.length > 91) throw new Error('too many colours to spell out');
   return out;
 }
+// The same picture in its n commonest colours.
+function fewer(frame, n) {
+  const count = new Map(), d = frame.rgba, rgba = d.slice(), at = (i) => (d[i] << 16) | (d[i + 1] << 8) | d[i + 2];
+  for (let i = 0; i < d.length; i += 4) if (d[i + 3]) count.set(at(i), (count.get(at(i)) || 0) + 1);
+  const kept = [...count].sort((a, b) => b[1] - a[1]).slice(0, n).map(([c]) => c), far = (a, b) => ((a >> 16) - (b >> 16)) ** 2 + ((a >> 8 & 255) - (b >> 8 & 255)) ** 2 + ((a & 255) - (b & 255)) ** 2;
+  const to = new Map([...count.keys()].map((c) => [c, kept.includes(c) ? c : kept.reduce((a, b) => (far(b, c) < far(a, c) ? b : a))]));
+  for (let i = 0; i < d.length; i += 4) if (d[i + 3]) { const c = to.get(at(i)); rgba[i] = c >> 16; rgba[i + 1] = (c >> 8) & 255; rgba[i + 2] = c & 255; }
+  return { ...frame, rgba };
+}
 const bodies = {};
 const take = (name, s) => { const colours = [], f = s.frames.map((a) => spell(a, colours)); bodies[name] = { w: s.frames[0].w, h: s.frames[0].h, ax: Math.round(s.ax), ay: Math.round(s.ay), c: colours.map((c) => c.toString(16).padStart(6, '0')).join(''), f }; };
-for (const [name, s] of Object.entries(set)) if (WALKS.test(name) && !/^hero\.(run|dash)/.test(name)) take(name, s);
+for (const [name, s] of Object.entries(set)) if (walks(name) && !/^hero\.(run|dash)/.test(name)) take(name, s);
 take('belfry', { ...bossSet['hurt.tuck'], frames: bossSet['hurt.tuck'].frames.slice(-1) });
+take('patience', { ...whale['hurt.beached'], frames: [fewer(whale['hurt.beached'].frames[0], 90)] });
 const bodiesJs = `// Written by tools/art/build.mjs. Do not edit by hand.
 // Every pixel of whatever can die, so that it can come apart: see js/render/remains.js.
 (window.GT = window.GT || {}).bodies = ${JSON.stringify(bodies).replace(/"(w|h|ax|ay|c|f)":/g, '$1:').replace(/\]\},/g, ']},\n  ')};
@@ -178,9 +246,16 @@ fs.writeFileSync(path.join(OUT, 'bodies.js'), bodiesJs);
 const js = (o) => JSON.stringify(o).replace(/"([a-z]+)":/g, '$1:').replace(/\},/g, '},\n  ');
 fs.writeFileSync(path.join(OUT, 'sprites.png'), main.png);
 fs.writeFileSync(path.join(OUT, 'walkers.png'), walkers.png);
+fs.writeFileSync(path.join(OUT, 'frozen.png'), frozen.png);
 fs.writeFileSync(path.join(OUT, 'boss.png'), boss.png);
+fs.writeFileSync(path.join(OUT, 'patience.png'), patience.png);
 const layers = titleLayers();
 for (const [name, l] of Object.entries(layers.images)) fs.writeFileSync(path.join(OUT, `title-${name}.png`), encodePNG(l.w, l.h, l.rgba));
+// The views for the screen that asks where to go, one under another: what lies behind to the left, what stands before to the right.
+const cards = Object.entries(postcards()), album = new Uint8ClampedArray(VIEW.w * 2 * VIEW.h * cards.length * 4);
+cards.forEach(([, c], i) => [c.back, c.front].forEach((s, side) => { for (let y = 0; y < VIEW.h; y++) album.set(s.rgba.subarray(y * VIEW.w * 4, (y + 1) * VIEW.w * 4), ((i * VIEW.h + y) * 2 + side) * VIEW.w * 4); }));
+fs.writeFileSync(path.join(OUT, 'postcards.png'), encodePNG(VIEW.w * 2, VIEW.h * cards.length, album));
+const views = Object.fromEntries(cards.map(([id, { back, front, ...rest }], i) => [id, { top: i * VIEW.h, ...rest }]));
 // The flame on its own, side by side, for the stylesheet to animate.
 {
   const f = range(8, (t) => flame(t)), w = f[0].w, h = f[0].h, strip = new Uint8ClampedArray(w * f.length * h * 4);
@@ -194,8 +269,11 @@ fs.writeFileSync(path.join(OUT, 'sprites.js'), `// Written by tools/art/build.mj
 (window.GT = window.GT || {}).spriteTable = {
   main: ${js(main.table)},
   walkers: ${js(walkers.table)},
+  frozen: ${js(frozen.table)},
   boss: ${js(boss.table)},
+  patience: ${js(patience.table)},
   title: ${JSON.stringify(layers.meta)},
+  postcards: ${JSON.stringify({ ...VIEW, views })},
 };
 `);
-console.log(`sprites ${main.w}x${main.h} ${(main.png.length / 1024) | 0}KB, walkers ${walkers.w}x${walkers.h} ${(walkers.png.length / 1024) | 0}KB, boss ${boss.w}x${boss.h} ${(boss.png.length / 1024) | 0}KB, bodies ${(bodiesJs.length / 1024) | 0}KB, ${Object.keys(main.table).length} sprites`);
+console.log(`sprites ${main.w}x${main.h} ${(main.png.length / 1024) | 0}KB, walkers ${walkers.w}x${walkers.h} ${(walkers.png.length / 1024) | 0}KB, frozen ${frozen.w}x${frozen.h} ${(frozen.png.length / 1024) | 0}KB, patience ${patience.w}x${patience.h} ${(patience.png.length / 1024) | 0}KB, boss ${boss.w}x${boss.h} ${(boss.png.length / 1024) | 0}KB, bodies ${(bodiesJs.length / 1024) | 0}KB, ${Object.keys(main.table).length} sprites`);

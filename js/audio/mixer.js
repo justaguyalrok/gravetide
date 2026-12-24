@@ -2,14 +2,19 @@
 (function (GT) {
   'use strict';
 
-  const { clamp } = GT.util;
+  const { clamp, lerp } = GT.util, { recipes } = GT.synth, { INSTRUMENTS, PIECES, SUITES, BEDS } = GT.score;
   const AHEAD = 0.45; // how far in advance the music is written, in seconds
 
   let ctx = null, out = null, effects = null, music = null, veil = null, room = null;
   let volume = { music: 0.6, sound: 0.8 };
   const sounds = new Map(), instruments = new Map(), lastAt = new Map();
-  const beds = { sea: { buffer: null, g: null }, rain: { buffer: null, g: null } }; // what goes on all night long
+  const beds = Object.fromEntries(Object.keys(BEDS).map((name) => [name, { buffer: null, g: null, level: 0 }])); // what goes on all night long
   let live = 0, resting = false;
+  let place = 'parish';
+
+  // What a place calls by the same name may sound different there, and so may what is done by one kind or another.
+  const named = (name, where) => (recipes[name + '@' + where] ? name + '@' + where : name);
+  const kind = (name, def) => (recipes[name + '.' + def.id] ? name + '.' + def.id : name);
 
   // ------------------------------------------------------------- setting up
 
@@ -17,10 +22,11 @@
   let preparing = null;
   function prepare() {
     if (preparing || typeof OfflineAudioContext === 'undefined') return preparing;
-    const jobs = [];
-    for (const [name, [secs, , make]] of Object.entries(GT.synth.recipes)) jobs.push(() => GT.synth.render(secs, 1, make).then((b) => sounds.set(name, b)));
-    const parts = Object.entries(GT.score.INSTRUMENTS).map(([name, [note, secs, make]]) => () => GT.synth.render(secs, 1, make).then((b) => instruments.set(name, { note, buffer: b })));
-    jobs.unshift(...parts, ...Object.keys(beds).map((name) => () => GT.score[name]().then((b) => { beds[name].buffer = b; })));
+    const jobs = [
+      ...Object.entries(INSTRUMENTS).map(([name, [note, secs, make]]) => () => GT.synth.render(secs, 1, make).then((b) => instruments.set(name, { note, buffer: b }))),
+      ...Object.keys(beds).map((name) => () => BEDS[name]().then((b) => { beds[name].buffer = b; })),
+      ...Object.entries(recipes).map(([name, [secs, , make]]) => () => GT.synth.render(secs, 1, make).then((b) => sounds.set(name, b))),
+    ];
     const worker = async () => { while (jobs.length) { const job = jobs.shift(); try { await job(); } catch (e) { /* that one sound stays silent */ } } };
     preparing = Promise.all([worker(), worker(), worker()]);
     return preparing;
@@ -67,10 +73,10 @@
   // ------------------------------------------------------------- effects
 
   // opts: rate, gain, pan, wet
-  function play(name, opts) {
-    const b = sounds.get(name);
+  function play(asked, opts) {
+    const name = named(asked, place), b = sounds.get(name);
     if (!ctx || !b || resting || volume.sound <= 0) return;
-    const [, loud, , gap] = GT.synth.recipes[name], now = ctx.currentTime, o = opts || {};
+    const [, loud, , gap] = recipes[name], now = ctx.currentTime, o = opts || {};
     if (now - (lastAt.get(name) || -9) < (gap || 0.02)) return;
     if (live > 30 && loud < 0.3) return; // the small sounds give way first
     lastAt.set(name, now);
@@ -98,24 +104,23 @@
     play('glass', { rate: Math.pow(2, (SCALE[rung] - (tier > 1 ? 5 : 0)) / 12), gain: 0.8 + tier * 0.2 });
   }
 
-  const DEATHS = { skitter: 'die.skitter', brute: 'die.brute', chorister: 'die.chorister', eel: 'die.eel', jelly: 'die.jelly', thief: 'die.thief' };
-  // What to play for each event of the night: a name, or a function of the event.
-  const HEAR = {
-    hit: (e, at) => play(e.b ? 'crit' : 'hit', at),
-    slain: (e, at) => { const d = e.a.def; if (d.boss) return; play(d.elite ? 'die.elite' : DEATHS[d.id] || 'die', Object.assign(at, d.elite ? { wet: 0.5 } : null)); },
-    wound: () => play('wound'), death: () => play('death', { wet: 0.6, rate: 1 }), mend: () => play('mend'),
-    find: (e) => { if (e.a === 'broth') play('broth'); }, break: 'break', magnet: () => play('magnet'), flare: () => play('flare', { wet: 0.3 }),
-    pearl: () => play('pearl', { wet: 0.5, rate: 1 }), glass: (e) => shard(e.a),
-    flarestep: () => play('flarestep'), levelup: () => play('levelup', { wet: 0.35, rate: 1 }),
-    evolving: () => play('evolving', { wet: 0.5, rate: 1 }), evolved: (e) => play(e.a === 1 ? 'light' : 'deep', { wet: 0.6, rate: 1 }),
-    sing: 'sing', hymn: 'hymn', hymnhit: 'sting', lunge: 'lunge', coil: 'coil', whistle: () => play('whistle', { wet: 0.4, rate: 1 }), stomp: 'stomp', escaped: 'escaped', spike: 'spike',
-    throw: (e, at) => play(e.a === 1 ? 'lance' : 'throw', at), swing: 'swing', mooring: 'mooring', ship: 'ship', lob: 'lob', sting: 'sting', dart: 'dart', undertow: 'undertow', maw: 'maw', saint: 'saint', peck: 'peck', hookburst: 'hookburst', splash: 'splash', wisp: 'dart',
-    bolt: (e, at) => play('bolt', Object.assign(at, { gain: (at.gain || 1) * (e.b === 2 ? 0.4 : 1) })), blast: (e, at) => play(e.b ? 'depth' : 'blast', at),
-    ebb: (e) => { if (e.a < GT.night.BELL) play('ebb', { wet: 0.4, rate: 1 }); },
-    arrive: (e) => { if (e.a.boss) play('toll', { wet: 0.8, rate: 1 }); else if (e.a.elite) play('horn', { wet: 0.5, rate: 1 }); else play('escaped', { rate: 1.3 }); }, ring: () => play('sing', { gain: 2, wet: 0.6 }),
-    slam: () => play('slam', { wet: 0.25 }), toll: () => play('toll', { wet: 0.5, rate: 1 }), dive: () => play('dive', { wet: 0.2 }), mark: () => play('mark'), erupt: () => play('erupt', { wet: 0.3 }),
-    phase: () => play('phase', { wet: 0.6, rate: 1 }), boss: (e) => { if (e.a === 'vigil') play('vigil', { wet: 0.5, rate: 1 }); }, dawn: () => play('dawn', { wet: 0.7, rate: 1 }), silence: () => play('silence', { wet: 0.7, rate: 1 }),
-  };
+  // What to play for each event of the night: a name, or a function of the event. The places add their own.
+  const HEAR = Object.assign({
+    hit: (e, at, play) => play(e.b ? 'crit' : 'hit', at),
+    slain: (e, at, play) => { const d = e.a.def; if (d.boss) return; play(d.elite ? 'die.elite' : kind('die', d), Object.assign(at, d.elite ? { wet: 0.5 } : null)); },
+    wound: (e, at, play) => play('wound'), death: (e, at, play) => play('death', { wet: 0.6, rate: 1 }), mend: (e, at, play) => play('mend'),
+    find: (e, at, play) => { if (e.a === 'broth') play('broth'); }, break: 'break', magnet: (e, at, play) => play('magnet'), flare: (e, at, play) => play('flare', { wet: 0.3 }),
+    pearl: (e, at, play) => play('pearl', { wet: 0.5, rate: 1 }), glass: (e) => shard(e.a),
+    flarestep: (e, at, play) => play('flarestep'), levelup: (e, at, play) => play('levelup', { wet: 0.35, rate: 1 }),
+    evolving: (e, at, play) => play('evolving', { wet: 0.5, rate: 1 }), evolved: (e, at, play) => play(e.a === 1 ? 'light' : 'deep', { wet: 0.6, rate: 1 }),
+    sing: 'sing', hymn: 'hymn', hymnhit: 'sting', lunge: 'lunge', coil: (e, at, play) => play(kind('coil', e.a.def), at), aim: (e, at, play) => play(kind('aim', e.a.def), at), whistle: (e, at, play) => play('whistle', { wet: 0.4, rate: 1 }), stomp: 'stomp', escaped: 'escaped', spike: 'spike',
+    throw: (e, at, play) => play(e.a === 1 ? 'lance' : 'throw', at), swing: 'swing', mooring: 'mooring', ship: 'ship', lob: 'lob', sting: 'sting', dart: 'dart', undertow: 'undertow', maw: 'maw', saint: 'saint', peck: 'peck', hookburst: 'hookburst', splash: 'splash', wisp: 'dart',
+    bolt: (e, at, play) => play('bolt', Object.assign(at, { gain: (at.gain || 1) * (e.b === 2 ? 0.4 : 1) })), blast: (e, at, play) => play(e.b ? 'depth' : 'blast', at),
+    ebb: (e, at, play) => { if (e.a < GT.night.BELL) play('ebb', { wet: 0.4, rate: 1 }); },
+    arrive: (e, at, play) => { if (e.a.boss) play('toll', { wet: 0.8, rate: 1 }); else if (e.a.elite) play('horn', { wet: 0.5, rate: 1 }); else play('escaped', { rate: 1.3 }); }, ring: (e, at, play) => play('ring', { wet: 0.6 }),
+    slam: (e, at, play) => play('slam', { wet: 0.25 }), toll: (e, at, play) => play('toll', { wet: 0.5, rate: 1 }), dive: (e, at, play) => play('dive', { wet: 0.2 }), mark: (e, at, play) => { if (e.a && !e.a.def.boss) play('knock', at); else play('mark'); }, erupt: (e, at, play) => play('erupt', { wet: 0.3 }),
+    phase: (e, at, play) => play('phase', { wet: 0.6, rate: 1 }), boss: (e, at, play) => { if (e.a === 'vigil') play('vigil', { wet: 0.5, rate: 1 }); }, dawn: (e, at, play) => play('dawn', { wet: 0.7, rate: 1 }), silence: (e, at, play) => play('silence', { wet: 0.7, rate: 1 }),
+  }, GT.synth.events);
 
   function hear(run) {
     if (!ctx || ctx.state !== 'running') return;
@@ -124,7 +129,7 @@
       const does = HEAR[e.type];
       if (!does) continue;
       const dx = (e.x - k.x) / half, far = Math.abs(dx) + Math.abs(e.y - k.y) / half, at = { pan: dx * 0.7, gain: clamp(1.15 - far * 0.45, 0.3, 1) };
-      if (typeof does === 'string') play(does, at); else does(e, at);
+      if (typeof does === 'string') play(does, at); else does(e, at, play);
     }
   }
 
@@ -133,6 +138,9 @@
   let piece = null; // { name, bus, bar, next }
   let wanted = 'menu', afresh = false;
   const mood = { tide: 0, heat: 0 };
+  // The instruments of other places come after the common ones, and nothing waits for those it does not need.
+  const extra = new Set(Object.values(PIECES).flatMap((p) => p.with || [])), common = Object.keys(INSTRUMENTS).filter((name) => !extra.has(name));
+  const playable = (p) => common.every((name) => instruments.has(name)) && (p.with || []).every((name) => instruments.has(name));
 
   function begin(name) {
     const now = ctx.currentTime;
@@ -141,7 +149,7 @@
     bus.connect(music);
     const send = ctx.createGain(); send.gain.value = 0.34;
     echoBus.connect(send); send.connect(room);
-    piece = { name, bus, echo: echoBus, bar: 0, next: now + (name === 'belfry' ? 0.1 : name === 'menu' ? 0.3 : 0.9) };
+    piece = { name, bus, echo: echoBus, bar: 0, next: now + (name === SUITES[place].master ? 0.1 : name === 'menu' ? 0.3 : 0.9) };
   }
 
   // Where the sound goes when the interface covers the game
@@ -151,15 +159,15 @@
   }
 
   // rain: how hard it is raining, from 0 to 1
-  let choosing = false;
+  let choosing = false, fret = 0, far = 9;
   function step(dt, run, paused, rain) {
     if (!ctx || ctx.state !== 'running') return;
-    const now = ctx.currentTime;
+    const now = ctx.currentTime, suite = SUITES[place];
 
     const ashore = run && wanted === 'night'; // and not in a menu
-    beds.sea.level = ashore ? 0.16 + run.tide.swell * 0.16 : 0.3;
-    beds.rain.level = ashore ? (rain || 0) * 0.3 : 0;
-    for (const bed of Object.values(beds)) {
+    for (const [name, bed] of Object.entries(beds)) {
+      const range = suite.beds[name];
+      bed.level = !ashore ? (name === 'sea' ? 0.3 : 0) : name === 'rain' ? (rain || 0) * 0.3 : range ? lerp(range[0], range[1], run.tide.swell) : 0;
       if (!bed.buffer) continue;
       if (!bed.g) {
         const s = ctx.createBufferSource();
@@ -168,6 +176,12 @@
         s.connect(bed.g).connect(music); s.start();
       }
       bed.g.gain.setTargetAtTime(bed.level, now, 1.2);
+    }
+    if (ashore && !paused && run.state === 'play') {
+      // Whatever is about to give way under the keeper complains first: faster and higher, the nearer it is.
+      const peril = run.land.peril();
+      if (peril > 0.16) { fret += dt * (1.6 + peril * 9); if (fret > 1) { fret = 0; play('creak', { rate: 0.72 + peril * 0.75, gain: 0.35 + peril * 0.65 }); } } else fret = 0.9;
+      if (suite.far && (far -= dt * (1 + run.tide.swell * 1.6)) <= 0) { far = 8 + Math.random() * 14; play(suite.far, { rate: 0.6 + Math.random() * 0.7, gain: 0.3 + Math.random() * 0.45, pan: Math.random() * 1.6 - 0.8, wet: 0.9 }); }
     }
 
     if (run) {
@@ -179,27 +193,29 @@
       mood.heat += (to - mood.heat) * Math.min(1, dt * 0.6);
     }
 
-    // The organ starts a breath before Old Belfry does, and stops with it.
+    // The master of the place has music of its own, which starts a breath before it does and stops with it.
     const rings = run && (run.boss || (!run.calm && run.time - run.began > GT.night.bellAt(run.round) - 1.5));
-    const name = wanted === 'night' && rings && (run.state === 'play' || run.state === 'level' || run.state === 'evolve') ? 'belfry' : wanted;
-    if (instruments.size < Object.keys(GT.score.INSTRUMENTS).length) return;
+    const name = wanted === 'night' && rings && (run.state === 'play' || run.state === 'level' || run.state === 'evolve') ? suite.master : wanted === 'menu' ? 'menu' : suite[wanted];
+    if (!playable(PIECES[name])) return;
     if (!piece || piece.name !== name || afresh) { begin(name); afresh = false; }
-    const p = GT.score.PIECES[piece.name];
+    const p = PIECES[piece.name];
     if (piece.next < now) piece.next = now + 0.05; // the page was asleep
     while (piece.next < now + AHEAD) {
       if (!p.once || piece.bar < p.once) p.bar(piece.bar, (n, m, at, len, g, pan) => GT.score.note(ctx, instruments.get(n), piece.bus, piece.echo, piece.next + at * p.eighth, m, len * p.eighth, g, pan), mood);
       piece.bar++;
-      piece.next += p.eighth * 6;
+      piece.next += p.eighth * (p.beats || 6);
     }
   }
 
   GT.sound = {
     prepare, wake, play, hear, step, duck,
-    scene(name) { wanted = name; if (name === 'night') { afresh = true; mood.heat = 0; } duck(false); },
+    // name: 'menu', 'night', 'morning' or 'silence'; where: at which place
+    scene(name, where) { wanted = name; if (where) place = where; if (name === 'night') { afresh = true; mood.heat = 0; } duck(false); },
     levels(m, s) { volume = { music: m, sound: s }; set(); },
     // Stops everything while the page is out of sight.
     rest(hidden) { resting = hidden; if (ctx) { if (hidden) ctx.suspend(); else ctx.resume(); } },
     // For the tests
+    hearing: HEAR, named,
     get state() { return { ctx: ctx && ctx.state, sounds: sounds.size, instruments: instruments.size, piece: piece && piece.name, bar: piece && piece.bar, live }; },
   };
 })(window.GT = window.GT || {});

@@ -1,46 +1,36 @@
-// Every tide has its own weather, and it comes and goes over some seconds.
+// Every tide has its own weather, and it comes and goes over some seconds. Which it is depends
+// on the place (scenes.js), and in the later rounds of an endless night on whoever leads the tide:
 //
-//   1  mist lying on the sand
-//   2  a drying wind, with sand and spindrift in it
-//   3  rain
-//   4  a storm: harder rain, and lightning that throws long shadows
-//   5  dead calm, fog, and a sea that shines wherever it is touched
-//   and when Old Belfry walks, a little of everything
-//
-// In the later rounds of an endless night, whoever leads the tide brings the weather along.
+//   mist     lying on the ground
+//   wind     blows sand or snow about, and roughens the water
+//   rain, storm, snow
+//   gleam    how readily water shines by itself where it is touched
+//   patch    moonlight between the clouds, sliding over the ground
+//   aurora   the same, but green and violet
 (function (GT) {
   'use strict';
 
   const { hash, clamp } = GT.util;
   const { pack, grain, BAYER, add } = GT.paint;
 
-  const TIDES = [
-    { mist: 0.5, wind: 0.1, rain: 0, storm: 0, gleam: 0.12, patch: 1 },
-    { mist: 0.1, wind: 1, rain: 0, storm: 0, gleam: 0.1, patch: 1 },
-    { mist: 0.16, wind: 0.34, rain: 0.62, storm: 0, gleam: 0.1, patch: 0.4 },
-    { mist: 0, wind: 0.8, rain: 1, storm: 1, gleam: 0.1, patch: 0 },
-    { mist: 1, wind: 0, rain: 0, storm: 0, gleam: 1, patch: 0.7 },
-    { mist: 0.3, wind: 0.5, rain: 0.34, storm: 0.6, gleam: 0.5, patch: 0.3 },
-  ];
-  const BRINGS = { drowned: 2, skitter: 1, eel: 2, brute: 3, chorister: 0, jelly: 4 };
-  const CLEAR = { mist: 0, wind: 0.1, rain: 0, storm: 0, gleam: 0, patch: 0 };
+  const FINE = { mist: 0, wind: 0.1, rain: 0, storm: 0, gleam: 0, patch: 0, snow: 0, aurora: 0 };
 
   // Soft shapes that tile, built up from the grain at three sizes. make: turns a value from 0 to 1, and the dither, into a colour.
-  // long: how far they are drawn out sideways.
-  function clouds(w, h, long, make) {
+  // long: how far they are drawn out sideways. lean: how far they lean over.
+  function clouds(w, h, long, make, lean = 0) {
     const c = document.createElement('canvas');
     c.width = w; c.height = h;
     const g = c.getContext('2d'), im = g.createImageData(w, h), out = new Uint32Array(im.data.buffer), ease = (t) => t * t * (3 - 2 * t);
     const at = (x, y) => { const i = Math.floor(x), j = Math.floor(y), u = ease(x - i), v = ease(y - j), p = (a, b) => grain[((b & 127) << 7) | (a & 127)]; return (p(i, j) * (1 - u) + p(i + 1, j) * u) * (1 - v) + (p(i, j + 1) * (1 - u) + p(i + 1, j + 1) * u) * v; };
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-      const u = (x / w) * 128, v = (y / h) * 128 * long;
+      const v = (y / h) * 128 * long, u = (x / w) * 128 + v * lean;
       const n = (at(u, v) * 0.7 + at(u * 2 + 40, v * 2 + 70) * 0.3) / 255;
       out[y * w + x] = make(n, BAYER[((y & 3) << 2) | (x & 3)] / 16);
     }
     g.putImageData(im, 0, 0);
     return c;
   }
-  let fog = null, moon = null, halo = null;
+  let fog = null, moon = null, halo = null, curtains = null;
   function haloed(r) {
     const c = document.createElement('canvas'), COLOUR = ['#1a1408', '#2c220e', '#443516', '#64501f', '#8f7433'].map((h) => pack(h));
     c.width = c.height = r * 2;
@@ -56,27 +46,37 @@
     moon = clouds(512, 512, 1, (n, b) => LIT[clamp(Math.floor((n - 0.5) * 14 + b), 0, 3)]);
   }
 
+  // The light of an aurora on the ground: two sheets of it, which slide over each other.
+  function hang() {
+    const sheet = (colours, from) => { const c = colours.map((h) => pack(h)); return clouds(512, 512, 0.5, (n, b) => c[clamp(Math.floor((n - from) * 21 + b), 0, c.length - 1)], 1); };
+    curtains = [sheet(['#000000', '#031310', '#06241d', '#0b3a2d', '#12543f', '#1a6c50'], 0.47), sheet(['#000000', '#080612', '#110c22', '#1a1234', '#251a47'], 0.53)];
+  }
+
   // Added to the picture. Far from the lamp, nearer, and in its light: the length of a streak, then its end
-  const RAIN = [['#0f1b22', '#1d333e'], ['#1c2f38', '#3b5a66'], ['#38474a', '#7f9490']].map((p) => p.map((h) => pack(h))), SAND = ['#15130d', '#26231a', '#47412f'].map((h) => pack(h)), SQUALL = [pack('#7350b0', 0.6), pack('#c9b2f4', 0.86)];
+  const RAIN = [['#0f1b22', '#1d333e'], ['#1c2f38', '#3b5a66'], ['#38474a', '#7f9490']].map((p) => p.map((h) => pack(h))), BLOWN = { sand: ['#15130d', '#26231a', '#47412f'].map((h) => pack(h)), snow: ['#1b272d', '#33454d', '#66767a'].map((h) => pack(h)) }, FLAKE = [['#2f444f', '#4b6470'], ['#54707b', '#85a0a6'], ['#a5ada0', '#efe9d4']].map((p) => p.map((h) => pack(h))), SQUALL = [pack('#7350b0', 0.6), pack('#c9b2f4', 0.86)];
 
   class Weather {
     constructor() { this.clear(); }
-    clear() {
-      Object.assign(this, TIDES[0]);
+    clear(scene) {
+      if (scene) this.scene = scene;
+      Object.assign(this, this.scene ? this.scene.tides[0] : FINE);
       this.flash = 0; this.from = [0, 0]; this.next = 7; this.drift = 0; this.t = 0; this.rumble = -1;
       this.sparse = 1; // how much of the rain to show
+      this.leapt = 0; // an aurora may leap up all at once, and die down again
     }
 
     // Light from a bolt: how bright, and from where.
+    leap(k) { this.leapt = Math.max(this.leapt, k); }
     strike(x, y, power) { if (power > this.flash) { this.flash = power; this.from = [x, y]; } }
 
     step(dt, run, v) {
-      const fine = run.state === 'dawn' || run.state === 'won' || run.calm > 0, to = fine ? CLEAR : TIDES[run.lead ? BRINGS[run.lead] : run.tide.index], f = 1 - Math.exp(-dt * (fine ? 1.6 : 0.24)), { thrift } = v.fx;
-      for (const k in CLEAR) this[k] += (((k === 'mist' || k === 'patch') && thrift ? 0 : to[k]) - this[k]) * f;
+      const fine = run.state === 'dawn' || run.state === 'won' || run.calm > 0, { tides, brings } = this.scene, to = fine ? FINE : tides[run.lead ? brings[run.lead] : run.tide.index], f = 1 - Math.exp(-dt * (fine ? 1.6 : 0.24)), { thrift } = v.fx;
+      for (const k in FINE) this[k] += (((k === 'mist' || k === 'patch') && thrift || k === 'aurora' && thrift > 1 ? 0 : to[k]) - this[k]) * f;
       this.sparse = thrift ? 0.6 / thrift : 1;
       this.t += dt;
       this.drift += dt * (5 + this.wind * 30);
       this.flash = Math.max(0, this.flash - dt * (this.flash > 0.5 ? 3.4 : 2));
+      this.leapt = thrift > 1 ? 0 : Math.max(0, this.leapt - dt * 0.32);
       if (this.storm > 0.3 && (this.next -= dt) <= 0) {
         const { W, H } = v.stage;
         this.next = 5 + Math.random() * 9;
@@ -104,14 +104,22 @@
     // What the dark is multiplied by, once the lightning has been added to it.
     sky(rgb, bright) { const k = this.flash * (bright ? 1 : 0.22); return k > 0 ? [rgb[0] + 150 * k, rgb[1] + 168 * k, rgb[2] + 190 * k] : rgb; }
 
-    // Moonlight between the clouds, sliding over the shore. Added to the lights.
+    // Moonlight between the clouds, or the light of an aurora, sliding over the ground. Added to the lights.
     moonlight(g, W, H, ox, oy) {
-      if (this.patch < 0.05) return;
-      if (!moon) make();
-      g.globalAlpha = this.patch;
-      const x0 = -((((ox + this.drift * 0.8) % 512) + 512) % 512) | 0, y0 = -((((oy + this.drift * 0.24) % 512) + 512) % 512) | 0;
-      for (let y = y0; y < H; y += 512) for (let x = x0; x < W; x += 512) g.drawImage(moon, x, y);
-      g.globalAlpha = 1;
+      const lay = (image, x, y, k) => {
+        g.globalAlpha = Math.min(1, k);
+        const x0 = -((((ox + x) % 512) + 512) % 512) | 0, y0 = -((((oy + y) % 512) + 512) % 512) | 0;
+        for (let v = y0; v < H; v += 512) for (let u = x0; u < W; u += 512) g.drawImage(image, u, v);
+        g.globalAlpha = 1;
+      };
+      if (this.patch >= 0.05) { if (!moon) make(); lay(moon, this.drift * 0.8, this.drift * 0.24, this.patch); }
+      const aurora = this.aurora + this.leapt * 1.1;
+      if (aurora < 0.04) return;
+      if (!curtains) hang();
+      const { t } = this, high = aurora > 1 ? 0.75 + 0.45 * Math.sin(t * 0.9) * Math.sin(t * 0.37 + 1) : 0.8 + 0.2 * Math.sin(t * 0.3); // it breathes, and in a storm it leaps
+      lay(curtains[0], t * 9, t * -2, aurora * high);
+      lay(curtains[1], t * -6 + 200, t * 3, aurora * (1.7 - high));
+      if (aurora > 1.1) lay(curtains[0], t * -14 + 90, t * 5 + 260, (aurora - 1) * high * 1.3);
     }
 
     // Laid over the bodies but under the dark, so that it takes the light of the lamps.
@@ -124,9 +132,9 @@
       ctx.globalAlpha = 1;
     }
 
-    // Rain and blown sand: light caught by things too quick to have a shape. It is strongest about the lamp at (lx, ly).
+    // Rain, snow, and whatever the wind blows about: light caught by things too quick or too small to have a shape. It is strongest about the lamp at (lx, ly).
     fall(sheet, ox, oy, lx, ly, lamp) {
-      const { W, H, pixels } = sheet, t = this.t, any = this.rain > 0.02 || this.wind > 0.3;
+      const { W, H, pixels } = sheet, t = this.t, any = this.rain > 0.02 || this.wind > 0.3 || this.snow > 0.02, dust = BLOWN[this.scene.grit];
       if (!any) return;
       sheet.touch(0, 0, W - 1, H - 1);
       const near = (x, y) => { const d = ((x - lx) * (x - lx) + (y - ly) * (y - ly)) / lamp; return d < 4200 ? 2 : d < 17000 ? 1 : 0; };
@@ -141,13 +149,21 @@
       const blown = Math.round(Math.max(0, this.wind - 0.25) * W / 8);
       for (let i = 0; i < blown; i++) {
         const v = 170 + hash(i, 3, 5) * 220, x = Math.round(((((hash(i, 4, 5) * 900 + t * v - ox) % (W + 60)) + W + 60) % (W + 60)) - 30), y = Math.round(((((hash(i, 5, 5) * 700 - oy) % H) + H) % H) + Math.sin(t * 2 + i) * 4), n = 5 + ((hash(i, 6, 5) * 20) | 0), k = near(x, y);
-        for (let j = 0; j < n; j++) put(x + j, y + (j > n / 2 ? 1 : 0), SAND[j > n * 0.7 ? Math.min(2, k + 1) : k]);
+        for (let j = 0; j < n; j++) put(x + j, y + (j > n / 2 ? 1 : 0), dust[j > n * 0.7 ? Math.min(2, k + 1) : k]);
+      }
+      // Flakes wander down, large ones nearest; a wind lays them almost level and draws them out
+      const flakes = Math.round(this.sparse * this.snow * (W * H) / 620), blow = this.wind * 1.9, w = W + 60, h = H + 40;
+      for (let i = 0; i < flakes; i++) {
+        const a = hash(i, 11, 5), near2 = a > 0.72 ? 1 : 0, down = 26 + a * 34 + this.wind * 46, x = Math.round(((((hash(i, 12, 5) * 1900 + t * down * blow + Math.sin(t * (0.7 + a) + i) * 7 - ox) % w) + w) % w) - 30), y = Math.round(((((hash(i, 13, 5) * 1300 + t * down - oy) % h) + h) % h) - 20);
+        const c = FLAKE[near(x, y)][near2], n = 1 + near2 + Math.round(this.wind * 3 * (0.5 + a));
+        for (let j = 0; j < n; j++) put(x + j, y + (j * 0.5 | 0), c);
+        if (near2) for (let j = 0; j < 2; j++) put(x + j, y + 1, c);
       }
     }
 
     // The lamp's own glow, hanging in the mist.
     halo(ctx, x, y, lamp) {
-      const k = Math.max(this.mist, this.rain * 0.7) * lamp;
+      const k = Math.max(this.mist, this.rain * 0.7, this.snow * 0.6) * lamp;
       if (k < 0.05) return;
       if (!halo) halo = haloed(74);
       ctx.globalCompositeOperation = 'lighter';

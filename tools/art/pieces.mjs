@@ -54,6 +54,36 @@ export const PIECES = {
   candle: piece(12, (a, P) => { a.limb(...P(-3, 0), 1.5, ...P(3, 0), 1.5, R.bone, { tone: 0.1 }); a.px(...P(5, 0), '#fbdb74', true); }),
   block: piece(20, (a, P) => a.poly([P(-6, -4), P(5, -5), P(7, 3), P(-4, 5.4)], R.church, { shade: (x, y, u, v) => 0.8 - u * 0.24 - v * 0.24 + speck(5, 0.3)(x, y) })),
   slate: piece(16, (a, P) => a.poly([P(-5.6, -2), P(4, -3), P(6, 1), P(-2, 3.4)], R.spire, { shade: (x, y, u, v) => 0.72 - u * 0.2 - v * 0.2 })),
+
+  // off the dead of the Winter Hulks, and off what they stand on
+  floe: piece(24, (a, P) => { // a slab with snow on its back
+    a.poly([P(-9, -1), P(-4, -6), P(5, -5), P(9.4, 1), P(3, 6.4), P(-6, 5)], R.ice, { shade: (x, y, u, v) => 0.84 - u * 0.24 - v * 0.34 + speck(21, 0.2)(x, y) });
+    a.poly([P(-7, -1.4), P(-3.4, -4.8), P(4, -4), P(5.4, -1), P(-1, 0.6)], R.snow, { z: 3, shade: (x, y, u) => 0.92 - u * 0.2 });
+  }),
+  chip: piece(12, (a, P) => a.poly([P(-4, 0.6), P(-1, -3), P(4, -1.6), P(2.4, 2.8), P(-2, 2.6)], R.ice, { shade: (x, y, u, v) => 0.94 - u * 0.22 - v * 0.3 })),
+  furcap: piece(18, (a, P) => {
+    a.ball(...P(0, -1), 5, 3.8, R.fur, { rz: 4, tex: speck(22, 0.3) }); a.chain([[...P(-5, 1.4), 1.5], [...P(0, 2.4), 1.7], [...P(5, 1.4), 1.5]], R.bear, { z: 4, tone: -0.08, tex: speck(23, 0.3) });
+    a.limb(...P(-4.6, 2), 1.3, ...P(-5.4, 5.4), 0.9, R.fur, { z: 2, tone: -0.1 });
+  }),
+  woolcap: piece(16, (a, P) => { a.ball(...P(0.4, 0), 4.4, 3.4, R.coral, { rz: 3, tone: 0.04 }); a.limb(...P(-3.4, 2.4), 1.2, ...P(4.4, 2.2), 1.2, R.coral, { z: 3, tone: -0.1 }); a.ball(...P(-1, -4), 1.7, 1.7, R.bone, { z: 4 }); }),
+  boot: piece(18, (a, P) => { a.limb(...P(-3, -4), 2.2, ...P(-3, 2), 2, R.leather, { tone: 0.12 }); a.limb(...P(-3, 2.6), 1.9, ...P(4, 3), 1.6, R.leather, { z: 1, tone: 0.06 }); a.limb(...P(-5, -5.2), 1, ...P(-1, -5.4), 1, R.bear, { z: 3 }); }),
+  ruff: piece(16, (a, P) => a.chain(Array.from({ length: 7 }, (_, i) => [...P(Math.cos(0.4 + i * 0.7) * 4, Math.sin(0.4 + i * 0.7) * 3), 1.7]), R.bear, { tone: -0.06, tex: speck(24, 0.36) })),
+  wing: piece(20, (a, P) => { a.poly([P(-8, -2), P(-1, -4.6), P(7, -1), P(8, 2), P(3, 1), P(2, 4.4), P(-2, 1.6), P(-5, 4)], R.shell, { shade: (x, y, u, v) => 0.44 - v * 0.24 + speck(25, 0.2)(x, y) }); a.limb(...P(-8, -1.8), 0.8, ...P(6, -1), 0.6, R.bone, { z: 3, tone: -0.1 }); }),
+  lid: piece(20, (a, P, g) => { a.ball(...P(0, 0), 7, 2.2 + 3 * Math.abs(Math.cos(g)), R.iron, { rz: 3, tone: 0.06 }); a.ball(...P(0, -0.6), 1.5, 1.5, R.iron, { z: 5, tone: 0.24 }); }),
+  ladle: piece(28, (a, P) => { a.limb(...P(-11, 0), 0.9, ...P(5, 0), 1, R.wood, { tone: 0.1 }); a.ball(...P(8, 0), 3.4, 2.8, R.iron, { z: 2, rz: 2, tone: 0.1 }); }),
+  tusk: piece(34, (a, P) => a.limb(...P(-13, 0), 2, ...P(14, 0), 0.5, R.bone, { tone: 0.08, tex: (x, y, t) => (Math.sin(t * 26) > 0.5 ? -0.26 : 0) })),
+  goldtusk: piece(38, (a, P) => { a.limb(...P(-16, 0), 2.6, ...P(16, 0), 0.6, R.gold, { tone: 0.06, tex: (x, y, t) => (Math.sin(t * 30) > 0.5 ? -0.28 : 0) }); }),
+  blubber: piece(18, (a, P) => a.poly([P(-6, -2), P(-1, -4.6), P(5, -2.4), P(6, 2), P(0, 4.4), P(-5, 2.6)], R.whale, { shade: (x, y, u, v) => 0.82 - u * 0.24 - v * 0.24 + speck(26, 0.24)(x, y) })),
+  knife: piece(36, (a, P) => { a.limb(...P(-15, 0), 1, ...P(0, 0), 1.1, R.wood, { tone: 0.12 }); a.poly([P(-1, -1.4), P(9, -3.6), P(16, 0), P(9, 1.8), P(-1, 1.4)], R.steel, { z: 2, shade: (x, y, u, v) => 0.94 - v * 0.4 }); }),
+  apron: piece(20, (a, P) => a.poly([P(-6, -5), P(5, -6), P(7, 3), P(2, 6.4), P(-6.6, 5)], R.leather, { shade: (x, y, u, v) => 0.8 - v * 0.24 + speck(27, 0.3)(x, y) })),
+  officer: piece(20, (a, P) => { a.ball(...P(0, -1), 5.6, 3.2, R.navy, { rz: 3 }); a.limb(...P(-5, 1.6), 0.9, ...P(5, 1.6), 0.9, R.gold, { z: 3, tone: 0.06 }); a.limb(...P(-1, 2.8), 0.9, ...P(6.6, 3), 0.9, R.navy, { z: 2, tone: -0.12 }); }),
+  pelt: piece(24, (a, P) => { a.poly([P(-9, -3), P(-2, -6.4), P(7, -4), P(9, 1), P(4, 3), P(5.4, 6.4), P(-1, 4.4), P(-6, 6), P(-6, 1.4)], R.bear, { shade: (x, y, u, v) => 0.84 - u * 0.16 - v * 0.3 + speck(28, 0.24)(x, y) }); }),
+  face: piece(20, (a, P) => { // painted, and still perfectly composed
+    a.ball(...P(0, 0), 4.6, 5.8, R.bone, { rz: 7, tone: 0.2 }); a.chain([[...P(-4.4, 1), 1.4], [...P(-4, -4), 1.7], [...P(0, -6.4), 1.7], [...P(4, -4), 1.5]], R.gold, { z: 4 });
+    a.px(...P(0.6, -0.8), DARK); a.px(...P(3, -0.6), DARK); a.px(...P(1.6, 2.8), '#a33a40'); a.px(...P(2.6, 2.6), '#dd6655'); a.px(...P(-1.6, 1.4), '#857a6b'); a.px(...P(-1.8, 2.4), '#857a6b');
+  }),
+  scroll: piece(20, (a, P) => a.chain([[...P(-7, 3), 1.7], [...P(-1, 4), 2], [...P(5, 1.6), 1.9], [...P(5, -3.6), 1.7], [...P(1, -4), 1.4], [...P(1.4, -1), 1.1]], R.gold, { tone: 0.04 })),
+  harpoon: piece(34, (a, P) => { a.limb(...P(-14, 0), 0.9, ...P(7, 0), 1, R.wood, { tone: 0.14 }); a.poly([P(7, -3), P(15, 0), P(7, 3), P(9, 0)], R.steel, { z: 3, shade: 0.84 }); a.limb(...P(-6, 0), 1.5, ...P(-1, 0), 1.5, R.canvas, { z: 2 }); }),
 };
 
 export const TURNS = 8;

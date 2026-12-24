@@ -10,7 +10,7 @@
   const cache = new Map();
 
   const COLOURS = {
-    lamp: [255, 206, 138], candle: [255, 176, 96], fire: [255, 150, 74], white: [255, 250, 232],
+    lamp: [255, 206, 138], hearth: [255, 184, 104], candle: [255, 176, 96], fire: [255, 150, 74], white: [255, 250, 232],
     storm: [150, 214, 255], brine: [98, 226, 188], violet: [168, 128, 255], pearl: [190, 160, 255], rose: [255, 132, 132], red: [255, 80, 64],
   };
 
@@ -39,7 +39,7 @@
     constructor() {
       this.canvas = document.createElement('canvas');
       this.g = this.canvas.getContext('2d');
-      this.taken = new Uint8Array(4096); this.id = 0; // where there is a small light already
+      this.taken = new Uint8Array(8192); this.id = 0; // where there is a light of many already: the small ones, then the broad
     }
     begin(W, H, ambient) {
       if (++this.id > 255) { this.id = 1; this.taken.fill(0); }
@@ -60,8 +60,8 @@
       this.g.drawImage(c, x, y);
     }
     // One of many. Where they stand close together, one of them is enough.
-    small(x, y, r, colour, strength) {
-      const at = ((((y / 22) | 0) & 63) << 6) | (((x / 44) | 0) & 63);
+    small(x, y, r, colour, strength, broad) {
+      const at = (broad ? 4096 : 0) | ((((y / (broad ? 46 : 22)) | 0) & 63) << 6) | (((x / (broad ? 62 : 44)) | 0) & 63);
       if (this.taken[at] === this.id) return;
       this.taken[at] = this.id;
       this.add(x, y, r, colour, strength);

@@ -11,6 +11,7 @@
 
   const TAIL = 27;
   const TONE = ['#4a1a2a', '#7a2c33', '#a33a40', '#e8705c', '#f9a784', '#ffe8d2'].map((h) => pack(h));
+  const SEA = ['#0d2c3c', '#1f5c70', '#7e4650', '#e8705c', '#f9a784', '#ffe8d2'].map((h) => pack(h)); // the same, with the sea behind it
   const EARTH = ['#1c1517', '#4a2c22', '#7d4a30', '#b97a4c', '#ffd0a8'].map((h) => pack(h)), WATER = ['#0f2f3a', '#2f7076', '#5fa198', '#a9d6c4', '#ffe8d2'].map((h) => pack(h));
 
   // For each of 1024 directions: how far it is, in turns of the table, to the nearest gap. 0 is inside one.
@@ -24,8 +25,8 @@
     }
   }
 
-  // A crest at radius r, and the air still shivering behind it. fade: it is nearly spent.
-  function sound(sheet, x, y, r, gaps, half, fade, tail, time, ox, oy, lip = 1) {
+  // A crest at radius r, and the air still shivering behind it. fade: it is nearly spent. tone: its six colours, for one that does no harm by itself.
+  function sound(sheet, x, y, r, gaps, half, fade, tail, time, ox, oy, lip = 1, tone = TONE) {
     const { pixels, W, H } = sheet, out = r + 4, inner = Math.max(0, r - tail);
     part(gaps, half);
     x = Math.round(x) - ox; y = Math.round(y) - oy;
@@ -53,7 +54,7 @@
             if (h <= d + 1) continue;
             c = h > 9 + d * 0.3 ? 1 : 0;
           }
-          pixels[row + px] = TONE[c];
+          pixels[row + px] = tone[c];
         }
         if (a < l) l = a; if (z > e) e = z; if (py < t) t = py; if (py > b) b = py;
       }
@@ -79,5 +80,5 @@
     }
   }
 
-  GT.walls = { sound, quake, TAIL };
+  GT.walls = { sound, quake, TAIL, SEA };
 })(window.GT = window.GT || {});

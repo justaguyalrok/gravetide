@@ -2,7 +2,7 @@
 (function (GT) {
   'use strict';
 
-  const { h, move, within } = GT.dom;
+  const { h, move, turn, within } = GT.dom;
   const STEP = 1 / 60;
   const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -49,7 +49,15 @@
   const press = (fn) => () => { if (performance.now() < ready) return; sound.play('press'); fn(); };
 
   function menu() {
-    open(GT.screens.menu({ play: press(() => begin(false)), endless: press(() => begin(true)), logbook: press(logbook), settings: press(() => settings(menu)) }));
+    open(GT.screens.menu({ play: press(() => choosePlace(false)), endless: press(() => choosePlace(true)), logbook: press(logbook), settings: press(() => settings(menu)) }));
+  }
+  function choosePlace(endless) {
+    const { data } = GT.save;
+    open(GT.screens.places(endless, data.last, data.difficulty, {
+      pick: (id) => press(() => begin(id, endless, data.difficulty))(),
+      level(id) { data.difficulty = id; GT.save.write(); sound.play('press'); },
+      back: press(menu),
+    }));
   }
   function settings(back) {
     open(GT.screens.settings({ back: press(back), changed: (key) => { apply(); if (key === 'sound') sound.play('move'); } }));
@@ -95,19 +103,34 @@
   const heroOnTitle = () => [title.keeper.x - 9, title.keeper.y - 27];
   const heroOnShore = () => [stage.W / 2, stage.H / 2 - 8];
 
-  function begin(endless) {
+  // The ground of each place, which is laid out behind the closed iris when somebody goes there for the first time.
+  const laid = new Set();
+  const LAY = {
+    shore(seed) { GT.terrain.init(seed); GT.grounds.shore.build(seed); },
+    ice(seed) { GT.ice.init(seed); GT.grounds.ice.build(seed); GT.sprites.ready('frozen'); },
+  };
+  function lay(land) {
+    if (laid.has(land)) return;
+    laid.add(land);
+    LAY[land]((Math.random() * 4294967296) >>> 0);
+  }
+
+  function begin(place, endless, difficulty) {
     const again = !!run;
     close();
+    GT.save.data.last = place;
+    GT.save.write();
     through(again ? heroOnShore : heroOnTitle, () => {
-      run = new GT.Run({ w: stage.W, h: stage.H, endless });
-      view.reset();
+      lay(GT.placeOf(place).land);
+      run = new GT.Run({ w: stage.W, h: stage.H, endless, place, difficulty });
+      view.reset(run);
       hud.begin(run);
       hud.visible(true);
       input.wants = false;
       paused = false;
       spare = 0;
       over = false;
-      sound.scene('night');
+      sound.scene('night', run.place.id);
     }, heroOnShore);
   }
   function leave() {
@@ -120,10 +143,10 @@
   let over = false; // the results are already up
   function finish() {
     over = true;
-    const bests = GT.save.record(run);
+    const { records } = GT.save.data, shut = GT.shut(records), bests = GT.save.record(run), opened = shut.filter((p) => GT.isOpen(p, records));
     hud.visible(false);
     sound.scene(run.state === 'won' ? 'morning' : 'silence');
-    open(GT.screens.results(run, bests, { again: press(() => begin(run.endless)), menu: press(leave) }), 420);
+    open(GT.screens.results(run, bests, opened, { again: press(() => begin(run.place.id, run.endless, run.difficulty.id)), menu: press(leave) }), 420);
   }
 
   function choose() {
@@ -154,8 +177,9 @@
     last = now;
     if (stage.fit()) resized();
 
-    if (run) night(dt); else title.draw(calm.matches ? dt * 0.4 : dt);
+    if (run) night(dt); else { title.bare = !!shown && shown.classList.contains('shores'); title.draw(calm.matches ? dt * 0.4 : dt); }
     if (wipe) blend(dt);
+    if (shown && shown.tick) shown.tick(dt, calm.matches);
     sound.step(dt, run, paused, view.weather.rain);
     if (run && run.state === 'play' && !paused && !wipe) view.fx.thrift = pace.step(dt, (performance.now() - began) / 1000);
   }
@@ -228,18 +252,20 @@
       return;
     }
     if (performance.now() < ready) { e.preventDefault(); return; }
-    const slider = document.activeElement && document.activeElement.type === 'range';
+    const held = document.activeElement, slider = held && held.type === 'range';
     const way = { ArrowUp: [0, -1], KeyW: [0, -1], ArrowDown: [0, 1], KeyS: [0, 1], ArrowLeft: [-1, 0], KeyA: [-1, 0], ArrowRight: [1, 0], KeyD: [1, 0] }[code];
     // One press, one step: a key held since before the screen opened must not run through the choices.
     if (way && !(slider && way[0])) {
       e.preventDefault();
+      if (way[0] && held && held.type === 'radio') { if (!e.repeat) turn(shown, held, way[0]); return; }
       if (!e.repeat && move(shown, way[0], way[1])) return;
       const list = shown.querySelector('.scroll'); // nothing further that way, so read on
       if (list && way[1]) list.scrollTop += way[1] * 28;
       return;
     }
     if (e.repeat && (code === 'Enter' || code === 'Space')) { e.preventDefault(); return; }
-    if (code === 'Enter' && document.activeElement && document.activeElement.type === 'checkbox') { e.preventDefault(); document.activeElement.click(); return; }
+    if (code === 'Enter' && held && held.type === 'checkbox') { e.preventDefault(); held.click(); return; }
+    if (code === 'Enter' && held && held.type === 'radio') { e.preventDefault(); move(shown, 0, 1); return; } // that is settled; on to the next question
     if (run && run.offers) {
       const n = { Digit1: 0, Digit2: 1, Digit3: 2, Numpad1: 0, Numpad2: 1, Numpad3: 2 }[code], cards = shown.querySelectorAll('.card');
       if (n !== undefined && cards[n]) { cards[n].focus({ preventScroll: true }); cards[n].click(); }
@@ -287,9 +313,8 @@
       return;
     }
     GT.sound.prepare();
-    const seed = (Math.random() * 4294967296) >>> 0;
-    GT.terrain.init(seed);
-    GT.ground.build(seed);
+    GT.everywhere = /[?&]open\b/.test(location.search); // for testers: every place, whatever they have done
+    lay('shore');
 
     stage = GT.stage;
     ui = document.getElementById('ui');

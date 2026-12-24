@@ -6,6 +6,7 @@
   const { G, Z, wild } = GT;
   const { grain, pack, BAYER } = GT.paint;
   const SP = GT.sprites;
+  const PANE = [pack('#e6a934'), pack('#7a4a24')];
   const cos = Math.cos, sin = Math.sin;
   const WARM = 1.1, SHUT = 7.2; // when the beams come on, and when they go out: as in sim/boss.js
 
@@ -147,6 +148,29 @@
   // ------------------------------------------------------------- events
 
   const see = {
+    // Old Belfry has chosen where to come up. The sand knows it first.
+    mark(v, ev) {
+      const { fx } = v, { x, y } = ev, wet = fx.wet(x, y);
+      if (!wet) fx.traces.cracks(x, y, 50, 24, Math.random());
+      fx.act(0.62, (k, f) => {
+        const a = Math.random() * TAU, r = 48 * Math.sqrt(Math.random()), px = x + cos(a) * r, py = y + sin(a) * r * 0.8;
+        f.bit(wet ? 'sea' : 'sand', px, py, 1, 0, 0, 60 + 130 * k, 0.4, { size: 2, g: 420 });
+        if (Math.random() < 0.3 + k * 0.5) f.glow.stroke(px, py, px + wild(2), py - 6 - 22 * k * Math.random(), 1.6, 0.6, 130 + 70 * k, 40, G.coral);
+        if (wet) f.traces.dip(px, py, 6, 200);
+        f.shake(0.1 + 0.2 * k);
+      });
+    },
+
+    // What it is about to do can be read off the tower before the claws move.
+    boss(v, ev) {
+      const e = v.run.boss, { fx } = v;
+      if (!e) return;
+      const side = e.face < 0 ? -1 : 1, { x, y } = ev;
+      if (ev.a === 'slam') { fx.star(x + side * 66, y - 62, 4, 26, G.coral, 0.34, 0, { w: 2.2 }); fx.lamp(x + side * 66, y - 62, 80, 'rose', 0.9, 0.4); }
+      else if (ev.a === 'toll' || ev.a === 'call') { fx.star(x - side * 24, y - 92, 6, 24, ev.a === 'toll' ? G.gold : G.deep, 0.4, 0, { w: 2 }); fx.lamp(x - side * 24, y - 92, 110, ev.a === 'toll' ? 'lamp' : 'violet', 0.9, 0.5); }
+      else if (ev.a === 'vigil') { fx.sun(x - side * 22, y - 56, 15, 120, G.ray, 1.2, { heat: 190, spin: 0.06 }); fx.front(x, y, 70, fx.wet(x, y) ? Z.spray : Z.dust, 0.7, { haze: true, w: 9, heat: 180 }); fx.shake(0.3); }
+    },
+
     slam(v, e) {
       const { fx } = v, { x, y } = e, wet = fx.wet(x, y);
       fx.shake(0.9); fx.stop(0.07);
@@ -209,6 +233,28 @@
     ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = Math.min(1, 0.1 + 0.4 * f.t * (((time * 22) | 0) & 1 ? 1 : 0.7)); SP.boss(ctx, 'hurt.tuck', Math.min(2, f.t * 6), x + shiver, y, f.flip, false, sink); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
   }
 
-  GT.sights = Object.assign(GT.sights || {}, see);
-  GT.belfry = { draw, beams, beamLight, tick, drawFallen, burst, FALL, SETTLED };
+  // Its lights lie on the water before it.
+  function mirrored(F, e) { if (e.state !== 'dive') { const s = e.face < 0 ? 1 : -1; for (const u of [-14, 0, 13]) F.reflect(e.sx + s * 6 + u, e.sy + 8, 5, 70, PANE[0], PANE[1]); } }
+  // Under the sand it is a hump that travels.
+  function under(F, e, ox, oy) { if (e.state === 'dive' && e.done === 1) F.mound(e.x - ox, e.y - oy, 46, 21, 11); }
+  function light(L, e, ox, oy) { L.add(e.x - ox, e.y - oy - 90, 170, 'lamp', e.state === 'vigil' ? 0.9 : 0.5); beamLight(L, e, ox, oy); }
+
+  // A little bell, in rows of [x, y, width], for pointing at it from afar.
+  const SIGN = [
+    ['#d8a53c', [[0, -6, 1], [-1, -5, 3], [-2, -4, 5], [-3, -3, 7], [-3, -2, 7], [-3, -1, 7], [-3, 0, 7], [-4, 1, 9], [-5, 2, 11], [-1, 4, 3]]],
+    ['#8a5a24', [[2, -3, 2], [2, -2, 2], [2, -1, 2], [2, 0, 2], [3, 1, 2], [-5, 3, 11]]],
+    ['#ffe58a', [[-1, -4, 1], [-2, -3, 1], [-2, -2, 1], [-2, -1, 1], [-2, 0, 1], [-3, 1, 1]]],
+  ];
+
+  // Those who walk when the bell rings, by name. What the view asks of each:
+  //
+  //   sights                    how the events of its night look, where that is not as everywhere
+  //   draw(ctx, e, time, lit)   its body, or only what of it gives light
+  //   beams, light, mirrored, under   what it throws into the air, about itself, on the water; and what shows of it from below
+  //   tick(v, run)              sixty times a second
+  //   burst(v, f), drawFallen   its end, FALL seconds after the blow; the view forgets it after SETTLED
+  //   stands(e)                 whether it is there to throw a shadow, half as wide as `half` and `tall` high
+  //   sign, high                the sign that points at it, and how far above its feet to aim it
+  GT.masters = GT.masters || {};
+  GT.masters.belfry = { sights: see, draw, beams, light, mirrored, under, tick, drawFallen, burst, FALL, SETTLED, stands: (e) => e.state !== 'dive', half: 46, tall: 120, sign: SIGN, high: 120 };
 })(window.GT = window.GT || {});

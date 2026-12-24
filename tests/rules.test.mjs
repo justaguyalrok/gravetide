@@ -42,6 +42,15 @@ test('index.html loads every script there is, and nothing that is not', () => {
   assert.deepEqual(order, order.slice().sort((a, b) => a - b), 'the simulation loads in the same order in the tests as in the page');
 });
 
+test('a flare in the first instant of a night does no harm to the game', () => {
+  for (const place of Object.keys(GT.places)) for (let seed = 1; seed <= 30; seed++) { // some of them begin close to the corner of the map
+    const run = new GT.Run({ seed, place });
+    run.step(DT, { x: 1, y: 0, flare: true });
+    assert.equal(run.state, 'play');
+    assert.ok(run.keeper.dash > 0, place);
+  }
+});
+
 test('every weapon can reach its last level and has two evolutions', () => {
   for (const w of Object.values(GT.weapons)) {
     assert.ok(w.upgrades.reduce((n, u) => n + u.max, 0) >= GT.MAX_WEAPON_LEVEL - 1, w.id);

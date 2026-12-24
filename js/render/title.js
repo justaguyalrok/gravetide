@@ -21,6 +21,7 @@
       this.dusk = document.createElement('canvas');
       this.clock = 0;
       this.beam = -0.6;
+      this.bare = false; // without its lettering, when there is something else to read
     }
 
     resize() {
@@ -131,7 +132,7 @@
       ctx.globalAlpha = 1;
       ctx.globalCompositeOperation = 'source-over';
 
-      this.name(ctx, a, time);
+      if (!this.bare) this.name(ctx, a, time);
     }
 
     // How strongly the beam falls on something that lies in direction `at` from the lighthouse.

@@ -1,4 +1,4 @@
-// The shore itself: turf on the high ground, black sand below it, and the sea
+// The shore of the parish: turf on the high ground, black sand below it, and the sea
 // that comes and goes over both. Painted pixel by pixel from the same height map
 // the rules use, so the waterline you see is exactly the one that quickens the drowned.
 (function (GT) {
@@ -6,12 +6,9 @@
 
   const SIZE = 1024, MASK = SIZE - 1;
   const { makeRng } = GT.util;
-  const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+  const { BAYER } = GT.paint;
+  const { rgb, pack, mix, ripples, rows } = GT.easel;
   const TURF = 182; // heights above this are grown over
-
-  const rgb = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
-  const pack = (c) => ((255 << 24) | (c[2] << 16) | (c[1] << 8) | c[0]) >>> 0;
-  const mix = (a, b, t) => [0, 1, 2].map((i) => Math.round(a[i] + (b[i] - a[i]) * t));
 
   // Everything the ground is made of. The tile stores an index into this list, and each
   // colour also has a wet, a shallow and a deep version for when the sea is over it.
@@ -114,15 +111,7 @@
       const len = rng.int(2, 6), up = rng.int(-1, 1);
       for (let j = 0; j < len; j++) tile[at(x + j, y + (j > len / 2 ? up : 0))] = KELP + (j === 1 ? 1 + rng.int(0, 1) : rng.int(0, 1));
     }
-
-    // Glints on the water: short level streaks. Two copies sliding across each other make them come and go.
-    const a = new Float32Array(n);
-    layer(a, 32, seed + 51, 0.6, 8); layer(a, 16, seed + 52, 0.4, 8);
-    ripple = new Uint8Array(256 * 256);
-    for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) {
-      const mx = x < 128 ? x : 255 - x, my = y < 128 ? y : 255 - y; // mirrored, so that it repeats every 256
-      ripple[y * 256 + x] = 255 * a[my * SIZE + mx];
-    }
+    ripple = ripples(seed);
   }
 
   // How far the sea laps up and back, by place and time
@@ -132,12 +121,12 @@
   // The picture being painted, for `line` below.
   const now = { out: null, W: 0, camX: 0, camY: 0, L: 0, t1: 0, t2: 0, ts: 0, tv: 0, lit: false, shine: 0, sea: null, marks: null, still: null };
 
-  // Pixels a to b of row y. waves, before: how high the water stands along this row and along the one above it.
-  function line(y, a, b, waves, before) {
+  // One row of the view. waves, before: how high the water stands along this row and along the one above it.
+  function line(y, waves, before) {
     const { out, W, camX, camY, L, t1, t2, ts, tv, lit, shine, sea, marks, still } = now, height = GT.terrain.height, tiles = tile, glints = ripple, glow = sea && sea.pixels;
     const wy = camY + y, row = (wy & MASK) << 10, lap = (wy << 1) + ts, ra = ((wy + tv) & 255) << 8, rb = ((wy - tv + 91) & 255) << 8, by = (wy & 3) << 2, stirred = waves !== still || before !== still;
     let from = W, to = -1; // the part of the row that shines
-    for (let x = a, o = y * W + a; x <= b; x++, o++) {
+    for (let x = 0, o = y * W; x < W; x++, o++) {
       const wx = camX + x, i = row | (wx & MASK);
       const d = L + swash[(wx + lap) & 255] - height[i];
       if (d <= 0) { const m = marks[i]; out[o] = m ? stained[(m << 5) | tiles[i]] : d > -7 ? wet[tiles[i]] : dry[tiles[i]]; continue; }
@@ -160,48 +149,16 @@
     if (to >= 0) sea.touch(from, y, to, y);
   }
 
-  // The ground as it was painted last, in world terms, wherever the camera has gone since.
-  const kept = { pixels: null, time: -9, x: 0, y: 0, W: 0, H: 0, turn: 0 };
-  function fetch(wx, wy, n, o) { // into the picture at o
-    const row = (wy & MASK) << 10, a = wx & MASK, k = Math.min(n, SIZE - a);
-    now.out.set(kept.pixels.subarray(row + a, row + a + k), o);
-    if (k < n) now.out.set(kept.pixels.subarray(row, row + n - k), o + k);
-  }
-  function store(wx, wy, n, o) { // out of the picture at o
-    const row = (wy & MASK) << 10, a = wx & MASK, k = Math.min(n, SIZE - a);
-    kept.pixels.set(now.out.subarray(o, o + k), row + a);
-    if (k < n) kept.pixels.set(now.out.subarray(o + k, o + n), row);
-  }
-
-  // Fills `out` (one Uint32 a pixel) with the view whose top-left corner is at (camX, camY).
-  // gleam: how readily moving water shines by itself, from 0 to 1. The light it gives goes into the sheet `sea`.
-  // spare: for slow machines. Works out only every other row, turn about, and the water keeps its light to itself.
-  function paint(out, W, H, camX, camY, level, time, traces, gleam, sea, spare) {
+  // gleam: how readily moving water shines by itself, from 0 to 1. The light it gives goes into the sheet `sea`,
+  // or, on a slow machine (spare), is kept to itself.
+  function paint(out, W, H, camX, camY, run, time, traces, gleam, sea, spare) {
     const { still, marks } = traces;
-    Object.assign(now, { out, W, camX, camY, L: level * 255, t1: (time * 7) | 0, t2: (time * 4.4) | 0, ts: (time * 22) | 0, tv: (time * 1.6) | 0, lit: gleam > 0.05, shine: 84 - gleam * 60, sea: spare ? null : sea, marks, still });
-    if (!spare) {
-      let before = still;
-      for (let y = 0; y < H; y++) { const waves = traces.across(camY + y, camX, W); line(y, 0, W - 1, waves, before); before = waves; }
-      return;
-    }
-    if (!kept.pixels) kept.pixels = new Uint32Array(SIZE * SIZE);
-    const recent = time >= kept.time && time - kept.time < 0.3, l = Math.max(0, kept.x - camX), r = Math.min(W, kept.x + kept.W - camX), top = kept.y - camY, end = top + kept.H;
-    kept.turn ^= 1;
-    for (let y = 0; y < H; y++) {
-      const wy = camY + y, o = y * W;
-      if (recent && y > 0 && l < r && y >= top && y < end && (wy & 1) !== kept.turn) {
-        fetch(camX + l, wy, r - l, o + l);
-        // What has just come into view at either side is taken from the row above, until this row's turn comes
-        for (let x = 0; x < l; x++) out[o + x] = out[o + x - W];
-        for (let x = r; x < W; x++) out[o + x] = out[o + x - W];
-        continue;
-      }
-      const before = now.lit ? traces.across(wy - 1, camX, W) : still;
-      line(y, 0, W - 1, traces.across(wy, camX, W), before);
-      store(camX, wy, W, o);
-    }
-    Object.assign(kept, { time, x: camX, y: camY, W, H });
+    Object.assign(now, { out, W, camX, camY, L: run.tide.level * 255, t1: (time * 7) | 0, t2: (time * 4.4) | 0, ts: (time * 22) | 0, tv: (time * 1.6) | 0, lit: gleam > 0.05, shine: 84 - gleam * 60, sea: spare ? null : sea, marks, still });
+    rows(out, W, H, camX, camY, time, traces, now.lit, spare, line);
   }
 
-  GT.ground = { build, paint, TURF, get ripple() { return ripple; } };
+  const under = (run) => { const { height } = GT.terrain, sea = run.tide.level * 255; return (i) => height[i] < sea; };
+  const mirror = (run) => { const { height } = GT.terrain, sea = run.tide.level * 255; return (i) => (sea - height[i] < 3 ? 0 : 1); };
+
+  GT.grounds.shore = { build, paint, under, mirror, TURF, get ripple() { return ripple; } };
 })(window.GT = window.GT || {});

@@ -3,6 +3,7 @@
 // A lament in D minor, in the rocking six-eight of a boat at anchor. The menu plays
 // it straight. During the night it comes and goes in layers, thickening as the
 // tide climbs and thinning as it falls. Old Belfry has its own, on the organ.
+// That is the parish. Every other place has a score of its own, in a file of its own.
 //
 // Instruments are rendered once, like the sound effects, and played back at
 // different speeds for different notes.
@@ -116,6 +117,8 @@
 
   // ------------------------------------------------------------- the pieces, a bar at a time
 
+  // eighth: seconds; beats: how many of them to a bar, 6 unless it says otherwise; with: what it needs besides the common instruments;
+  // once: how many bars there are, for one that is not played round and round.
   // play(instrument, midi note, when in eighths, length in eighths, loudness, pan)
   const PIECES = {
     menu: {
@@ -224,5 +227,9 @@
     if (end < t + full - 0.05) { v.gain.setValueAtTime(g, end); v.gain.exponentialRampToValueAtTime(0.0005, end + 0.35); s.stop(end + 0.4); }
   }
 
-  GT.score = { INSTRUMENTS, PIECES, sea, rain, note, hz };
+  // What is played at each place, and what is to be heard there all night long: how loud, at a swell of 0 and of 1.
+  // far: something that sounds in the distance now and then.
+  const SUITES = { parish: { night: 'night', master: 'belfry', morning: 'morning', silence: 'silence', beds: { sea: [0.16, 0.32] } } };
+
+  GT.score = { INSTRUMENTS, PIECES, SUITES, BEDS: { sea, rain }, bed, note, hz };
 })(window.GT = window.GT || {});

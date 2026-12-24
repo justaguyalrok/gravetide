@@ -7,7 +7,7 @@
 // The interface has a pixel size of its own (--u in the stylesheet). It is
 // usually the same, but on a phone it is larger so that the words stay readable.
 // How many of those fit decides the layout: side by side or stacked (.tall), close
-// together (.tight), or with room for large lettering (.ample).
+// together (.tight), as flat as can be (.low), or with room for large lettering (.ample).
 (function (GT) {
   'use strict';
 
@@ -36,6 +36,7 @@
       root.style.setProperty('--u', words / dpr + 'px');
       root.classList.toggle('tall', tall);
       root.classList.toggle('tight', tall && h / words < 400);
+      root.classList.toggle('low', !tall && h / words < 285);
       root.classList.toggle('ample', w / words >= 345 && h / words >= 330);
       Object.assign(stage, { W, H, unit });
       stage.canvas.width = W; stage.canvas.height = H;

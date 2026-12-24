@@ -3,11 +3,12 @@
   'use strict';
 
   const SPEED = 84;
+  const COLD = 0.8; // how much of that is left to her when she is chilled
   const FLARE = { cooldown: 4.6, time: 0.17, speed: 430, radius: 50, damage: 16 };
 
   GT.makeKeeper = (x, y) => ({
     x, y, px: x, py: y, face: 1, moving: false, dirX: 1, dirY: 0, anim: 0, r: 7,
-    maxHp: 100, hp: 100, safe: 0, flash: 0, dash: 0, flareT: 0, regen: 0,
+    maxHp: 100, hp: 100, safe: 0, flash: 0, dash: 0, flareT: 0, regen: 0, cold: 0, dunk: 0,
   });
   GT.flareCooldown = (run) => FLARE.cooldown / run.mods.flare;
 
@@ -17,11 +18,13 @@
     k.safe = Math.max(0, k.safe - dt);
     k.flash = Math.max(0, k.flash - dt);
     k.flareT = Math.max(0, k.flareT - dt);
+    k.cold = Math.max(0, k.cold - dt);
 
     let mx = input.x || 0, my = input.y || 0;
     const len = Math.hypot(mx, my);
     if (len > 1) { mx /= len; my /= len; }
     k.moving = len > 0.08;
+    if (k.dunk > 0) { run.land.haul(k, dt); return; }
     if (k.moving) {
       k.dirX = mx / (Math.min(1, len) || 1); k.dirY = my / (Math.min(1, len) || 1);
       if (Math.abs(mx) > 0.1) k.face = mx > 0 ? 1 : -1;
@@ -42,7 +45,7 @@
       k.x += k.dirX * FLARE.speed * t;
       k.y += k.dirY * FLARE.speed * t;
     } else if (k.moving) {
-      const v = SPEED * m.move * dt;
+      const v = SPEED * m.move * (k.cold > 0 ? COLD : 1) * dt;
       k.x += mx * v;
       k.y += my * v;
       // Keep both axes on the same sub-pixel when moving diagonally, or the view shivers.

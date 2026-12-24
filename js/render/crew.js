@@ -8,7 +8,8 @@
   const S = GT.shapes;
   const cos = Math.cos, sin = Math.sin;
 
-  // Those with a name. eyes, mouth: where they are when it faces right. light: what it gives off, how far and how strong.
+  // Those with a name. eyes: where they are when it faces right. light: what it gives off, how far and how strong.
+  // The Winter Hulks add their own to this and to all the other tables here: see frozen.js.
   const GREAT = {
     bosun: { eyes: [10, -33], light: ['brine', 66, 0.34], dark: G.fathom, near: G.brine, specks: 'brine' },
     oldbrute: { eyes: [19, -30], light: ['storm', 78, 0.26], dark: G.sky, near: G.storm, specks: 'oldbrute' },
@@ -16,8 +17,19 @@
     matriarch: { eyes: [18, -25], light: ['rose', 74, 0.36], dark: G.blush, near: G.coral, specks: 'matriarch' },
     thief: { eyes: [0, -16], light: ['lamp', 50, 0.5], dark: G.ray, near: G.gold, specks: 'thief' },
   };
+  const BEARERS = {}; // and those who have no name to them, but carry a light: only eyes and light
   const MOUTH = { chorister: [3, -31], choirmaster: [3, -45], belfry: [-24, -58] };
   const mouthOf = (e) => { const m = MOUTH[e.def.id] || [0, -20]; return [e.x + m[0] * (e.face < 0 ? -1 : 1), e.y + m[1]]; };
+
+  // How anyone but the common run of them winds up for a blow, by its way of going about things.
+  const windups = {
+    stomp(v, e) { v.fx.front(e.x, e.y, 58, G.coral, 0.84, { inward: true, w: 4, heat: 150, squash: 0.6 }); },
+    duel(v, e, side) { // the light runs up the blade
+      const { fx } = v;
+      fx.act(0.2, (k, f) => f.glow.stroke(e.x + side * lerp(20, 23, k), e.y + lerp(-20, -36, k), e.x + side * lerp(20, 20, k), e.y + lerp(-24, -42, k), 1.2, 1.6, 190, 235, G.bone));
+      fx.after(0.2, () => { fx.star(e.x + side * 19, e.y - 42, 4, 17, G.coral, 0.3, 0, { w: 1.7 }); fx.lamp(e.x + side * 19, e.y - 42, 54, 'rose', 0.9, 0.35); });
+    },
+  };
 
   // Sand or spray, whichever it is standing on.
   function puff(fx, x, y, r, heat) { fx.haze.disc(x, y - 1, r, heat, fx.wet(x, y) ? Z.spray : Z.dust, r * 0.55, 1.3, 0.5); }
@@ -69,15 +81,7 @@
     // About to go. There is always something to see before there is something to feel.
     coil(v, ev) {
       const e = ev.a, d = e.def, { fx } = v, side = e.face < 0 ? -1 : 1;
-      if (d.brain === 'stomp') {
-        fx.front(e.x, e.y, 58, G.coral, 0.84, { inward: true, w: 4, heat: 150, squash: 0.6 });
-        return;
-      }
-      if (d.brain === 'duel') { // the light runs up the blade
-        fx.act(0.2, (k, f) => f.glow.stroke(e.x + side * lerp(20, 23, k), e.y + lerp(-20, -36, k), e.x + side * lerp(20, 20, k), e.y + lerp(-24, -42, k), 1.2, 1.6, 190, 235, G.bone));
-        fx.after(0.2, () => { fx.star(e.x + side * 19, e.y - 42, 4, 17, G.coral, 0.3, 0, { w: 1.7 }); fx.lamp(e.x + side * 19, e.y - 42, 54, 'rose', 0.9, 0.35); });
-        return;
-      }
+      if (windups[d.brain]) { windups[d.brain](v, e, side); return; }
       const big = d.elite, x = e.x + side * (big ? 18 : 12), y = e.y - (big ? 25 : 18);
       fx.star(x, y, 4, big ? 17 : 8, G.coral, big ? 0.3 : 0.2, 0, { w: big ? 1.8 : 1.1 });
       if (big || !v.crowded) fx.lamp(x, y, big ? 64 : 28, 'rose', 0.8, 0.32);
@@ -142,29 +146,6 @@
       fx.star(x, y - 8, 7, 20, G.coral, 0.17); fx.lamp(x, y - 8, 50, 'rose', 0.8, 0.2);
       fx.burst('fire', x, y, 9, 110, { glow: true, z: 8, g: 160 });
     },
-
-    // Old Belfry has chosen where to come up. The sand knows it first.
-    mark(v, ev) {
-      const { fx } = v, { x, y } = ev, wet = fx.wet(x, y);
-      if (!wet) fx.traces.cracks(x, y, 50, 24, Math.random());
-      fx.act(0.62, (k, f) => {
-        const a = Math.random() * TAU, r = 48 * Math.sqrt(Math.random()), px = x + cos(a) * r, py = y + sin(a) * r * 0.8;
-        f.bit(wet ? 'sea' : 'sand', px, py, 1, 0, 0, 60 + 130 * k, 0.4, { size: 2, g: 420 });
-        if (Math.random() < 0.3 + k * 0.5) f.glow.stroke(px, py, px + wild(2), py - 6 - 22 * k * Math.random(), 1.6, 0.6, 130 + 70 * k, 40, G.coral);
-        if (wet) f.traces.dip(px, py, 6, 200);
-        f.shake(0.1 + 0.2 * k);
-      });
-    },
-
-    // What it is about to do can be read off the tower before the claws move.
-    boss(v, ev) {
-      const e = v.run.boss, { fx } = v;
-      if (!e) return;
-      const side = e.face < 0 ? -1 : 1, { x, y } = ev;
-      if (ev.a === 'slam') { fx.star(x + side * 66, y - 62, 4, 26, G.coral, 0.34, 0, { w: 2.2 }); fx.lamp(x + side * 66, y - 62, 80, 'rose', 0.9, 0.4); }
-      else if (ev.a === 'toll' || ev.a === 'call') { fx.star(x - side * 24, y - 92, 6, 24, ev.a === 'toll' ? G.gold : G.deep, 0.4, 0, { w: 2 }); fx.lamp(x - side * 24, y - 92, 110, ev.a === 'toll' ? 'lamp' : 'violet', 0.9, 0.5); }
-      else if (ev.a === 'vigil') { fx.sun(x - side * 22, y - 56, 15, 120, G.ray, 1.2, { heat: 190, spin: 0.06 }); fx.front(x, y, 70, fx.wet(x, y) ? Z.spray : Z.dust, 0.7, { haze: true, w: 9, heat: 180 }); fx.shake(0.3); }
-    },
   };
 
   // The first good look she gets at one of the great: two lights come on in the dark.
@@ -228,11 +209,9 @@
     for (const e of run.foes) {
       const d = e.def;
       if (d.prop || d.boss || !v.near(e.x, e.y, 30)) continue;
-      const g = GREAT[d.id];
-      if (g && e.rise <= 0) {
-        if (!v.met.has(e) && v.near(e.x, e.y, -12)) { v.met.add(e); meet(v, e, g); }
-        about[d.id](v, e, now);
-      }
+      const g = GREAT[d.id], goes = about[d.id];
+      if (g && e.rise <= 0 && !e.hidden && !v.met.has(e) && v.near(e.x, e.y, -12)) { v.met.add(e); meet(v, e, g); }
+      if (goes && e.rise <= 0) goes(v, e, now);
       if (e.stun > 0) continue;
       if (e.state === 'lunge') { // too quick to follow: only the line of it is left
         const big = d.elite, duel = d.brain === 'duel', h = duel ? 20 : big ? 13 : 8, back = duel ? 6 : big ? 30 : 16, kind = duel ? G.fathom : G.blush, wide = duel ? 13 : big ? 8 : 4;
@@ -247,7 +226,7 @@
           fx.shake(0.12);
         }
         if (duel && now % 5 === 0) { const p = GT.blows.look(e); v.ghosts.push({ name: p.name, frame: p.frame, x: e.x, y: e.y, flip: e.face < 0, t: 0, first: null, then: null, bright: 0.42 }); }
-      } else if (e.state === 'cast') { // drawing breath
+      } else if (e.state === 'cast' && MOUTH[d.id]) { // drawing breath
         const big = d.elite, k = clamp(e.t / 0.7, 0, 1), [x, y] = mouthOf(e);
         fx.glow.disc(x, y, 1 + k * (big ? 5 : 2.6), 90 + 120 * k, G.coral, undefined, 1.8);
         if (now % (big ? 1 : 3) === 0) { const a = Math.random() * TAU, r = (big ? 34 : 15) * (1.1 - k * 0.5); fx.glow.stroke(x + cos(a) * r, y + sin(a) * r, x + cos(a) * r * 0.6, y + sin(a) * r * 0.6, 0.6, 1.2, 70, 170, big && now & 1 ? G.gold : G.coral); }
@@ -270,12 +249,14 @@
 
   // The glimmer they carry, so that they can be told from the crowd
   function light(v, L, run, q) {
+    let carried = 0; const many = v.carried > 12; // then one light will do for all who stand together
     for (const e of run.foes) {
-      const g = GREAT[e.def.id];
-      if (!g && e.state !== 'cast' || e.sx === undefined || !v.near(e.x, e.y, 60)) continue;
-      if (g) L.add(e.x - q.ox, e.y - q.oy + g.eyes[1] * 0.6, g.light[1], g.light[0], g.light[2]);
-      if (e.state === 'cast' && (g || !v.crowded)) { const [x, y] = mouthOf(e); L.add(x - q.ox, y - q.oy, (g ? 80 : 36) * clamp(e.t / 0.6, 0.2, 1), 'rose', 0.7); }
+      const g = GREAT[e.def.id] || BEARERS[e.def.id], sings = e.state === 'cast' && MOUTH[e.def.id];
+      if (!g && !sings || e.hidden || e.sx === undefined || !v.near(e.x, e.y, 60)) continue;
+      if (g) { const x = e.x - q.ox, y = e.y - q.oy + g.eyes[1] * 0.6, [colour, r, strength] = g.light; if (many && !e.def.elite) L.small(x, y, r, colour, strength, true); else L.add(x, y, r, colour, strength); carried++; }
+      if (sings && (g || !v.crowded)) { const [x, y] = mouthOf(e); L.add(x - q.ox, y - q.oy, (g ? 80 : 36) * clamp(e.t / 0.6, 0.2, 1), 'rose', 0.7); }
     }
+    v.carried = carried;
   }
 
   // ------------------------------------------------------------- drawn after the dark
@@ -315,5 +296,5 @@
   }
 
   GT.sights = Object.assign(GT.sights || {}, see);
-  GT.crew = { tick, light, bright, mouthOf, CUT };
+  GT.crew = { tick, light, bright, mouthOf, crescent, puff, GREAT, BEARERS, MOUTH, about, windups, CUT, STEEL };
 })(window.GT = window.GT || {});

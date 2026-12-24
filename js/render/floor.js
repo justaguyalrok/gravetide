@@ -21,8 +21,14 @@
   for (const k of Object.keys(POOLS)) POOLS[k] = Uint32Array.from(POOLS[k], (h) => pack(h));
 
   const MENACE = ['#5a2030', '#a33a40', '#f08068'].map((h) => pack(h));
+  const RIFT = ['#02060a', '#e2f2ef', '#4f7e89'].map((h) => pack(h)); // the dark of it, and its two lips
   const SEAL = ['#c27f25', '#efb63f', '#ffe58a', '#fffbe0'].map((h) => pack(h));
   const WAVE = Float32Array.from({ length: 256 }, (_, i) => Math.sin((i / 256) * Math.PI * 2));
+  // How broad such a body is, from its flukes at 0 to its snout at 128.
+  const WHALE = Float32Array.from({ length: 129 }, (_, i) => {
+    const t = i / 128, q = (t - 0.13) / 0.51;
+    return t < 0.13 ? 0.16 + 0.72 * (1 - t / 0.13) : t < 0.64 ? 0.16 + 0.84 * q * q * (3 - 2 * q) : Math.sqrt(1 - Math.pow((t - 0.64) / 0.36, 2.4));
+  });
   // Leans a colour towards gold, by k in 256.
   const wash = (p, k) => { const r = p & 255, g = (p >> 8) & 255, b = (p >> 16) & 255; return (0xff000000 | ((b + (((70 - b) * k) >> 8)) << 16) | ((g + (((184 - g) * k) >> 8)) << 8) | (r + (((244 - r) * k) >> 8))) >>> 0; };
 
@@ -53,8 +59,9 @@
   class Floor {
     constructor() { this.id = 0; }
     fit(W, H) { this.W = W; this.H = H; this.seen = new Uint8Array(W * H); }
-    begin(pixels, ox, oy, level, time) {
-      this.pixels = pixels; this.ox = ox; this.oy = oy; this.sea = level * 255; this.time = time;
+    // mirror(i): how well a light shows in a spot of the map, from 0 to 1. ripple: what breaks it up. See easel.js.
+    begin(pixels, ox, oy, mirror, ripple, time) {
+      this.pixels = pixels; this.ox = ox; this.oy = oy; this.mirror = mirror; this.ripple = ripple; this.time = time;
       if (++this.id > 255) { this.id = 1; this.seen.fill(0); }
     }
 
@@ -96,16 +103,17 @@
 
     // A light lying on the water below (x, y), broken into level streaks by the swell.
     reflect(x, y, half, len, near, far) {
-      const { pixels, W, H, ox, oy, sea, time } = this, height = GT.terrain.height, ripple = GT.ground.ripple, slide1 = (time * 9) | 0, slide2 = (time * 2) | 0;
+      const { pixels, W, H, ox, oy, mirror, ripple, time } = this, slide1 = (time * 9) | 0, slide2 = (time * 2) | 0;
       x = Math.round(x); y = Math.round(y);
       for (let j = 1; j < len; j++) {
         const py = y + j, wy = py + oy, t = j / len, wide = half * (1 - t * 0.45);
         if (py < 0 || py >= H) continue;
         for (let px = Math.max(0, Math.ceil(x - wide)), e = Math.min(W - 1, Math.floor(x + wide)); px <= e; px++) {
           const wx = px + ox;
-          if (sea - height[((wy & MASK) << 10) | (wx & MASK)] < 3) continue;
+          const m = mirror(((wy & MASK) << 10) | (wx & MASK));
+          if (m === 0) continue;
           const r = ripple[(((wy * 2 + slide2) & 255) << 8) | ((wx + slide1) & 255)];
-          if (r > 92 + t * 100 + (Math.abs(px - x) / wide) * 74) pixels[py * W + px] = t < 0.42 ? near : far;
+          if (r > 92 + t * 100 + (Math.abs(px - x) / wide) * 74 + (1 - m) * 90) pixels[py * W + px] = t < 0.42 ? near : far;
         }
       }
     }
@@ -134,6 +142,44 @@
           if (u < 0) continue;
           const by = BAYER[((wy & 3) << 2) | (wx & 3)], beat = Math.sin(d * 0.34 - time * 13) * 3; // it throbs outwards
           pixels[py * W + px] = MENACE[u < 2.4 || by + beat < 4 ? 2 : by + n * 5 < 11 ? 1 : 0];
+        }
+      }
+    }
+
+    // Something large and dark, seen through the ice it is swimming under. a: which way it is heading; it is `len` long and `wide` to each side.
+    // shown: 0 not at all to 1 as clear as it gets. tusk: how far that sticks out in front.
+    beneath(x, y, a, len, wide, shown, tusk = 0) {
+      const { pixels, W, H, ox, oy } = this, c = Math.cos(a), s = Math.sin(a), far = Math.ceil(len / 2 + tusk) + 2, thick = Math.max(2.4, wide * 0.3), back = -len / 2, front = len / 2 + tusk;
+      x = Math.round(x); y = Math.round(y);
+      if (x + far < 0 || y + far < 0 || x - far >= W || y - far >= H) return;
+      for (let py = Math.max(0, y - far), b = Math.min(H - 1, y + far); py <= b; py++) {
+        // Only where this row crosses the strip that the body fills
+        const dy = (py - y) / 0.86, row = ((py + oy) & 3) << 2;
+        let from = -far, to = far;
+        if (Math.abs(c) > 1e-3) { const p = (back - dy * s) / c, q = (front - dy * s) / c; from = Math.max(from, Math.min(p, q)); to = Math.min(to, Math.max(p, q)); }
+        if (Math.abs(s) > 1e-3) { const p = (dy * c - wide) / s, q = (dy * c + wide) / s; from = Math.max(from, Math.min(p, q)); to = Math.min(to, Math.max(p, q)); }
+        for (let px = Math.max(0, x + Math.ceil(from)), e = Math.min(W - 1, x + Math.floor(to)); px <= e; px++) {
+          const dx = px - x, u = dx * c + dy * s, v = Math.abs(dy * c - dx * s), t = u / len + 0.5; // t: 0 at the flukes, 1 at the snout
+          if (t < 0 || u >= front) continue;
+          const half = t <= 1 ? wide * WHALE[(t * 128) | 0] : 1.2 * (1 - (u - len / 2) / tusk) + 0.3;
+          if (v >= half) continue;
+          const q = shown * 25 * Math.min(1, (half - v) / thick), dither = BAYER[row | ((px + ox) & 3)];
+          if (dither >= q) continue;
+          const o = py * W + px, p = dusk(pixels[o]);
+          pixels[o] = dither < q - 11 ? dusk(p) : p; // darkest where it is thickest
+        }
+      }
+    }
+
+    // A crack running through the ice along a list of x, y in the world, from one part of its length to another.
+    rift(path, from, to) {
+      const { pixels, W, H, ox, oy } = this, last = path.length / 2 - 1, dot = (x, y, c) => { if (x >= 0 && y >= 0 && x < W && y < H) pixels[y * W + x] = c; };
+      for (let i = Math.floor(from * last), e = to * last; i < e; i++) {
+        const xa = path[i * 2] - ox, ya = path[i * 2 + 1] - oy, xb = path[i * 2 + 2] - ox, yb = path[i * 2 + 3] - oy, part = Math.min(1, e - i), n = Math.ceil(Math.max(Math.abs(xb - xa), Math.abs(yb - ya)));
+        if (xa < -12 || ya < -12 || xa > W + 12 || ya > H + 12) continue;
+        for (let k = 0; k <= n * part; k++) {
+          const x = Math.round(xa + ((xb - xa) * k) / n), y = Math.round(ya + ((yb - ya) * k) / n);
+          dot(x, y - 1, RIFT[1]); dot(x, y, RIFT[0]); dot(x + 1, y, RIFT[0]); dot(x + 1, y + 1, RIFT[2]);
         }
       }
     }

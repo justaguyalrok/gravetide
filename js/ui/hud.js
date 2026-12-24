@@ -4,57 +4,27 @@
   'use strict';
 
   const { clamp, time: clock, count, ordinal } = GT.util;
-  const { h, picture } = GT.dom;
+  const { h, picture, drawing } = GT.dom;
 
   const CHART = { w: 132, h: 18 };
 
-  // A line for everyone who arrives with a name.
-  const ARRIVALS = {
-    bosun: ['The bosun', 'Still short of a crew.'],
-    oldbrute: ['Old barnacle', 'When it lifts itself, get clear.'],
-    choirmaster: ['The choirmaster', 'The choir is one voice short.'],
-    matriarch: ['The matriarch', 'Those eels were her children.'],
-    thief: ['A pearl thief', 'Catch it before it slips away.'],
-    jelly: ['Corpse lanterns', 'They have you ringed. Break out.'],
-    belfry: ['Old Belfry', 'It has come to ring you in.'],
-  };
-  // In an endless night they come back, and bring company.
-  const NUMBER = ['', '', 'Two', 'Three', 'Four'];
-  const COMPANY = {
-    bosun: ['bosuns', 'Now they have a crew.'],
-    oldbrute: ['old barnacles', 'When they lift themselves, get clear.'],
-    choirmaster: ['choirmasters', 'They cannot agree on the tune.'],
-    matriarch: ['matriarchs', 'The whole family has come.'],
-  };
-  const AGAIN = ['It has come to ring you in.', 'It has put itself back together.', 'It remembers you.', 'It is not tired. Are you?'];
-  // And every tide after the fifth is led by somebody.
-  const LEADERS = {
-    drowned: 'Every grave along the coast is empty.',
-    skitter: 'The wrack has grown legs.',
-    eel: 'Keep an eye on the shallows.',
-    brute: 'Heavy feet, and a great many of them.',
-    chorister: 'The choir is at full strength.',
-    jelly: 'Lanterns, as far as you can see.',
-  };
+  const NUMBER = ['', '', 'Two', 'Three', 'Four']; // of them at once
 
+  // Each of these is shown once per player, ever. What belongs to a place is told in its own words (GT.places: words.lessons).
   const HINTS = {
     walk: { keys: ['Walk with ', ['WASD'], ', the ', ['arrow keys'], ', or by holding the mouse'], touch: ['Drag anywhere to walk'] },
     glass: { keys: ['Your weapons fight on their own. Gather the sea-glass the drowned leave behind.'] },
     flare: { keys: [['Space'], ' throws a flare and carries you through the crowd'], touch: ['The flare button carries you through the crowd'] },
-    baskets: { keys: ['The tide has gone out and left baskets on the sand. Walk your weapons over them.'] },
     pearl: { keys: ['A black pearl. Bring any weapon to level 6 and it will change.'] },
-    room: { keys: ['With the bell down you can carry a fifth weapon and a fifth charm.'] },
+    room: { keys: ['From now on you can carry a fifth weapon and a fifth charm.'] },
   };
 
-  function drawing(rows, colours) {
-    const c = h('canvas', { 'aria-hidden': 'true' }), w = rows[0].length, g = c.getContext('2d');
-    c.width = w; c.height = rows.length;
-    c.style.width = `calc(${w} * var(--u))`; c.style.height = `calc(${rows.length} * var(--u))`;
-    rows.forEach((r, y) => { for (let x = 0; x < w; x++) if (colours[r[x]]) { g.fillStyle = colours[r[x]]; g.fillRect(x, y, 1, 1); } });
-    return c;
-  }
   const SKULL = ['.#####.', '#######', '#o.#o.#', '#..#..#', '###.###', '.#####.', '.#.#.#.'];
-  const BELL = ['...#...', '..###..', '..#o#..', '.##o##.', '.##o##.', '#######', '...#...'];
+  // What stands at the end of the chart: a sign of whoever comes then.
+  const SIGNS = {
+    belfry: [['...#...', '..###..', '..#o#..', '.##o##.', '.##o##.', '#######', '...#...'], { '#': '#d8a53c', o: '#ffe58a' }],
+    patience: [['#.....#', '##...##', '#o#.###', '.#o###.', '..###..', '..o#...', '...#...'], { '#': '#7f9fb0', o: '#d9ecf2' }],
+  };
 
   class Hud {
     constructor(root, actions) {
@@ -70,7 +40,7 @@
       el.say = h('div.say', { role: 'status' }, el.title, el.sub);
       el.hint = h('div.hint', { role: 'status' });
       el.lag = h('i.lag'); el.now = h('i.now');
-      el.boss = h('div.boss', h('div.display.outlined', 'Old Belfry'), h('div.track', el.lag, el.now, ...(el.marks = ['65%', '30%'].map((left) => h('b', { style: { left } })))));
+      el.boss = h('div.boss', (el.name = h('div.display.outlined')), h('div.track', el.lag, el.now, ...(el.marks = ['65%', '30%'].map((left) => h('b', { style: { left } })))));
       el.touch = h('button.touch', { 'aria-label': 'Flare', tabindex: '-1', onpointerdown: (e) => { e.preventDefault(); e.stopPropagation(); actions.flare(); } });
       this.root = h('div', { id: 'hud' },
         el.xpBar,
@@ -79,7 +49,6 @@
         h('div.right', h('span.outlined', drawing(SKULL, { '#': '#ece3cc', o: '#081118', '.': null }), el.kills), h('button.hold', { 'aria-label': 'Pause', tabindex: '-1', onclick: () => actions.pause() })),
         el.say, el.hint, el.boss, el.touch);
       root.append(this.root);
-      this.bell = drawing(BELL, { '#': '#d8a53c', o: '#ffe58a' });
       this.was = {};
       this.covered = false;
       this.visible(false);
@@ -99,7 +68,11 @@
       this.root.classList.remove('fight');
       this.el.boss.classList.remove('on');
       if (!this.el.touch.firstChild) this.el.touch.append(picture('icon.lamp', 0));
-      if (run.endless) this.say('An endless night', 'No morning comes to this one.'); else this.say('The first tide', 'Keep your lamp lit until morning.');
+      this.words = run.place.words;
+      this.sign = drawing(...SIGNS[run.place.master]);
+      this.el.name.textContent = this.words.arrive[run.place.master][0];
+      const [title, line] = run.endless ? this.words.forever : this.words.begin;
+      this.say(title, run.difficulty.begin || line);
       this.update(run, 0);
     }
     // While it is hidden, or a screen stands in front, neither a pointer nor a screen reader should find its buttons.
@@ -125,7 +98,7 @@
       if (seen[id] || this.tip) return;
       seen[id] = true;
       GT.save.write();
-      const def = HINTS[id], parts = (touch && def.touch) || def.keys;
+      const own = this.words.lessons[id], def = HINTS[id], parts = own ? [own] : (touch && def.touch) || def.keys;
       this.el.hint.replaceChildren(...parts.map((p) => (Array.isArray(p) ? h('kbd', p[0]) : p)));
       this.tip = id;
       this.tipLeft = 9;
@@ -136,27 +109,29 @@
     learned(id) { if (this.tip === id) this.tipLeft = Math.min(this.tipLeft, 0.6); }
 
     hear(run, touch) {
+      const w = this.words;
       for (const e of run.events) {
         if (e.type === 'ebb' && e.a < GT.night.BELL) {
-          if (e.c) this.say(`The ${ordinal(e.b)} tide`, LEADERS[e.c]);
-          else this.say('The tide goes out', e.a < 4 ? `The ${ordinal(e.b)} will come higher.` : run.endless ? 'After this one, the bell.' : 'The last is the highest.');
+          if (e.c) this.say(`The ${ordinal(e.b)} ${w.tide}`, w.leads[e.c]);
+          else if (e.a < GT.night.BELL - 1) this.say(w.ebb[0], w.ebb[1].replace('%s', ordinal(e.b)));
+          else this.say(...(run.endless ? w.next : w.last));
           this.hint('baskets', touch);
         } else if (e.type === 'arrive') this.arrival(run, e.a.id, e.b);
-        else if (e.type === 'silence') { if (e.a > 1) this.say('Silent again', 'No morning. It will be back.', true); else this.say('The bell is silent', 'But that is not the morning.', true); }
-        else if (e.type === 'ring') this.say(...ARRIVALS.jelly, true);
+        else if (e.type === 'silence') this.say(...(e.a > 1 ? w.silent : w.fallen), true);
+        else if (e.type === 'ring') this.say(...w.arrive[run.place.ring], true);
         else if (e.type === 'pearl' && run.state === 'play') this.hint('pearl', touch);
         else if (e.type === 'levelup') this.learned('glass');
         else if (e.type === 'flarestep') { GT.save.data.seen.flare = true; this.learned('flare'); }
         else if (e.type === 'break') this.learned('baskets');
-        else if (e.type === 'dawn') this.say('Morning', 'The bell is silent.', true);
+        else if (e.type === 'dawn') this.say(...w.dawn, true);
         else if (e.type === 'death') this.hush();
-        else if (e.type === 'phase' && e.a === 2) this.say('It is cracking', 'Do not let up.', true);
+        else if (e.type === 'phase' && e.a === 2) this.say(...w.stirs, true);
       }
     }
 
     arrival(run, id, n) {
-      const [name, line] = n > 1 ? COMPANY[id] : ARRIVALS[id];
-      this.say(n > 1 ? `${NUMBER[n]} ${name}` : name, id === 'belfry' ? AGAIN[Math.min(run.bells, AGAIN.length - 1)] : line, true);
+      const { arrive, company, again } = this.words, [name, line] = n > 1 ? company[id] : arrive[id];
+      this.say(n > 1 ? `${NUMBER[n]} ${name}` : name, id === run.place.master && run.bells ? again[Math.min(run.bells, again.length) - 1] : line, true);
     }
 
     update(run, dt, touch) {
@@ -196,6 +171,8 @@
         if (this.tipLeft <= 0.3) el.hint.classList.remove('on');
         if (this.tipLeft <= 0) this.tip = null;
       } else if (run.state === 'play') {
+        const lesson = run.land.lesson();
+        if (lesson) this.hint(lesson, touch);
         if (run.time > 0.8 && !this.walked) this.hint('walk', touch);
         else if (run.time > 5) this.hint('glass', touch);
         if (run.time > 24 || (run.time > 12 && k.hp < k.maxHp * 0.8)) this.hint('flare', touch);
@@ -208,14 +185,14 @@
     chart(run, now, bell) {
       const g = this.el.chart.getContext('2d'), { w, h: H } = CHART, last = w - 10;
       g.clearRect(0, 0, w, H);
-      const y = (t) => H - 2 - Math.round((GT.night.tideAt(t, run.round, run.stood).level - 0.05) * (run.round ? 15 : 17)), at = Math.min(last, Math.round((now / bell) * last));
+      const y = (t) => H - 2 - Math.round((GT.night.tideAt(t, run.round, run.stood, run.place.sea).level - 0.05) * (run.round ? 15 : 17)), at = Math.min(last, Math.round((now / bell) * last));
       for (let x = 0; x <= last; x++) {
         const t = Math.min(bell - 0.01, (x / last) * bell), top = y(t), past = x <= at;
         g.fillStyle = '#081118'; g.fillRect(x, top - 1, 1, H - top + 1);
         g.fillStyle = past ? '#2f6e6c' : '#17323a'; g.fillRect(x, top, 1, H - 1 - top);
         g.fillStyle = past ? '#9be8d2' : '#4f7f80'; g.fillRect(x, top, 1, 1);
       }
-      g.drawImage(this.bell, w - 8, 1);
+      g.drawImage(this.sign, w - 8, 1);
       if (now < bell) {
         const top = y(now);
         g.fillStyle = '#081118'; g.fillRect(at - 2, top - 3, 5, 5);

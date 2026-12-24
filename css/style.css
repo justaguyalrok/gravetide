@@ -73,7 +73,7 @@ button:focus, input:focus { outline: none; }
 .item:active { color: #fff; }
 @keyframes burn { to { background-position-x: calc(-112 * var(--u)); } }
 
-.outlined, .menu .item {
+.outlined, .menu .item, .shores h2, .levels, .lines {
   text-shadow: var(--u) 0 var(--ink), calc(-1 * var(--u)) 0 var(--ink), 0 var(--u) var(--ink), 0 calc(-1 * var(--u)) var(--ink), var(--u) var(--u) var(--ink), calc(-1 * var(--u)) var(--u) var(--ink), 0 calc(2 * var(--u)) var(--ink);
 }
 
@@ -82,7 +82,7 @@ button:focus, input:focus { outline: none; }
 .menu nav { position: absolute; left: var(--menu-x, 60px); top: var(--menu-y, 200px); display: grid; gap: calc(2 * var(--u)); }
 
 /* Sheets: settings, logbook, pause, results */
-.sheet { width: min(calc(100% - 20 * var(--u)), calc(var(--w, 260) * var(--u))); max-height: calc(100% - 20 * var(--u)); padding: calc(16 * var(--u)) calc(20 * var(--u)) calc(12 * var(--u)); display: flex; flex-direction: column; gap: calc(12 * var(--u)); transform: translateY(calc(6 * var(--u))); transition: transform var(--quick) steps(4); }
+.sheet { width: min(calc(100% - 20 * var(--u)), calc(var(--w, 260) * var(--u))); max-height: calc(100% - 20 * var(--u)); padding: min(calc(16 * var(--u)), 4.5vh) calc(20 * var(--u)) min(calc(12 * var(--u)), 3.4vh); display: flex; flex-direction: column; gap: min(calc(12 * var(--u)), 3.4vh); transform: translateY(calc(6 * var(--u))); transition: transform var(--quick) steps(4); }
 .in > .sheet { transform: none; }
 .sheet > .scroll { overflow-y: auto; min-height: 0; scrollbar-width: thin; scrollbar-color: var(--edge) transparent; padding-right: calc(2 * var(--u)); touch-action: pan-y; }
 .foot { display: flex; flex-wrap: wrap; gap: calc(4 * var(--u)) calc(34 * var(--u)); padding-left: calc(19 * var(--u)); }
@@ -163,6 +163,36 @@ button:focus, input:focus { outline: none; }
 .evolve .light .of { color: var(--lamp); }
 .evolve .deep .of { color: var(--violet); }
 
+/* How hard the night is: four words over a scale, the chosen one lit */
+.levels { display: grid; grid-template-columns: repeat(4, 1fr); width: min(calc(272 * var(--u)), 100%); margin: calc(7 * var(--u)) auto 0; }
+.levels label { --c: var(--lamp); position: relative; padding: calc(2 * var(--u)) 0 calc(6 * var(--u)); text-align: center; font-weight: 700; color: var(--fog); cursor: pointer; }
+.levels label[data-level=impossible] { --c: var(--coral); }
+.levels label::before { content: ''; position: absolute; left: 0; right: 0; bottom: calc(2 * var(--u)); height: var(--u); background: var(--edge); }
+.levels label::after { content: ''; position: absolute; left: calc(50% - 2 * var(--u)); bottom: 0; width: calc(5 * var(--u)); height: calc(5 * var(--u)); background: var(--edge); box-shadow: 0 0 0 var(--u) var(--ink); }
+.levels .on { color: var(--c); }
+.levels .on::after { background: var(--c); }
+.levels label:focus-within { color: #fff; }
+.levels .on:focus-within { color: var(--c); background: rgb(47 110 108 / .28); }
+.levels input { position: absolute; inset: 0; width: 100%; height: 100%; cursor: pointer; }
+.lines { display: grid; margin-top: calc(5 * var(--u)); }
+.lines p { grid-area: 1 / 1; visibility: hidden; }
+.lines .on { visibility: visible; }
+.suns { display: flex; justify-content: flex-end; gap: calc(3 * var(--u)); }
+
+/* Where to keep the lamp: a card for each place, with a view of it above its name */
+.shores { gap: calc(9 * var(--u)); }
+.card.place { width: min(calc(196 * var(--u)), calc((100vw - 36 * var(--u)) / 3)); min-height: 0; padding: 0; gap: 0; }
+.place .view { position: relative; height: clamp(calc(30 * var(--u)), calc(100vh - 256 * var(--u)), calc(104 * var(--u))); overflow: hidden; background: #050b10; }
+.place .view > canvas { position: absolute; left: 0; top: 0; }
+.place .suns { position: absolute; right: calc(5 * var(--u)); top: calc(5 * var(--u)); padding: calc(3 * var(--u)) calc(4 * var(--u)); background: rgb(5 11 16 / .72); }
+.place .about { flex: 1; padding: calc(8 * var(--u)) calc(9 * var(--u)) calc(9 * var(--u)); display: flex; flex-direction: column; gap: calc(6 * var(--u)); }
+.place .about > :last-child { margin-top: auto; }
+.place .about > :last-child { padding-top: calc(3 * var(--u)); min-height: calc(34 * var(--u)); align-content: start; } /* two lines, so that nothing moves when they change */
+.card.place .of { margin-top: auto; font-weight: 700; }
+.place[disabled] { cursor: default; color: var(--fog); background: #091319; }
+.place .shut { color: var(--fog); }
+.opened { color: var(--lamp); margin-top: calc(5 * var(--u)); }
+
 /* ------------------------------------------------------------- in the night */
 
 #hud { position: absolute; inset: 0; opacity: 0; transition: opacity .3s steps(5); }
@@ -223,6 +253,18 @@ button:focus, input:focus { outline: none; }
 .tight .cards { gap: calc(6 * var(--u)); }
 .tight .card, .tight .evolve .card { min-height: 0; padding: calc(7 * var(--u)) calc(10 * var(--u)); row-gap: calc(2 * var(--u)); }
 .tight .choice { gap: calc(8 * var(--u)); }
+.tall .card.place { width: min(calc(330 * var(--u)), calc(100vw - 24 * var(--u))); min-height: calc(76 * var(--u)); padding: 0; grid-template-columns: calc(100 * var(--u)) 1fr; column-gap: 0; align-content: stretch; }
+.tall .place > .view { grid-column: 1; height: auto; }
+.tall .place > .about { padding: calc(8 * var(--u)) calc(10 * var(--u)); gap: calc(4 * var(--u)); }
+.tight .card.place { min-height: 0; grid-template-columns: calc(84 * var(--u)) 1fr; }
+.tight .place > .about { padding: calc(6 * var(--u)) calc(9 * var(--u)); gap: calc(2 * var(--u)); }
+.tight .place .rows > :nth-child(n + 3), .low .place .rows > :nth-child(n + 3) { display: none; }
+.tight .place .about > :last-child, .low .place .about > :last-child { min-height: calc(16 * var(--u)); }
+.low .place .view { height: calc(100vh - 233 * var(--u)); }
+.low .place[disabled] .fog { display: none; }
+.low .shores, .tight .shores { gap: calc(6 * var(--u)); }
+.tight .levels { margin-top: calc(4 * var(--u)); }
+.tight .lines { margin-top: calc(3 * var(--u)); }
 @media (prefers-reduced-motion: reduce) {
   .screen, .sheet, .card, .in .card, #hud, #hud .say, #hud .hint, #hud .boss { transition-duration: 1ms; transition-delay: 0s; transform: none; }
   .item:focus::before { animation: none; }

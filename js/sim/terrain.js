@@ -8,24 +8,16 @@
   const SIZE = 1024, MASK = SIZE - 1;
   const { hash } = GT.util;
 
-  // Tiling value noise: cells wrap after `period`.
+  // Tiling value noise, added to what is in `out` already: cells `cell` wide, and so many times less high.
   function layer(out, cell, seed, amp, stretch) {
-    const nx = SIZE / cell, ny = SIZE / (cell / stretch);
-    const rows = [];
-    for (let j = 0; j < ny; j++) {
-      const row = new Float32Array(nx);
-      for (let i = 0; i < nx; i++) row[i] = hash(i, j, seed);
-      rows.push(row);
-    }
-    const ease = (t) => t * t * (3 - 2 * t);
-    const cy = cell / stretch;
-    for (let y = 0; y < SIZE; y++) {
-      const fy = y / cy, j = Math.floor(fy), v = ease(fy - j);
-      const a = rows[j], b = rows[(j + 1) % ny];
-      for (let x = 0; x < SIZE; x++) {
-        const fx = x / cell, i = Math.floor(fx), u = ease(fx - i), i1 = (i + 1) % nx;
-        const p = a[i] + (a[i1] - a[i]) * u, q = b[i] + (b[i1] - b[i]) * u;
-        out[y * SIZE + x] += (p + (q - p) * v) * amp;
+    const nx = SIZE / cell, cy = cell / stretch, ny = SIZE / cy, ease = (t) => t * t * (3 - 2 * t);
+    const rows = Array.from({ length: ny }, (_, j) => Float32Array.from({ length: nx }, (__, i) => hash(i, j, seed)));
+    const across = Float64Array.from({ length: cell }, (_, k) => ease(k / cell));
+    for (let y = 0, o = 0; y < SIZE; y++) {
+      const j = Math.floor(y / cy), v = ease(y / cy - j), a = rows[j], b = rows[(j + 1) % ny];
+      for (let i = 0; i < nx; i++) {
+        const i1 = (i + 1) % nx, a0 = a[i], da = a[i1] - a0, b0 = b[i], db = b[i1] - b0;
+        for (let k = 0; k < cell; k++, o++) { const u = across[k], p = a0 + da * u; out[o] += (p + (b0 + db * u - p) * v) * amp; }
       }
     }
   }
@@ -71,4 +63,22 @@
   };
 
   GT.terrain = terrain;
+
+  // The rule of each place, made afresh for every night. What a run asks of it:
+  //
+  //   depth(x, y)       how deep the water is there, from 0 to 1; zero or less is firm ground
+  //   step(dt)          whatever goes on by itself
+  //   blow(x, y, r, k)  a blow that knocks bodies back with a force of k has struck the ground
+  //   peril()           how near the ground under the keeper is to giving way, from 0 to 1
+  //   lesson()          which of the place's lessons there is a use for now, if any
+  //   firm(def, x, y)   where to put somebody instead who cannot arrive there, or nothing if they can
+  //   smash(x, y, r)    something breaks through it from below
+  //   trample(x, y)     something heavy goes over it at a run
+  //   heat(x, y, r, by) something burns on it
+  //   sung(x, y, r, s)  a sound that breaks ice has spread from r to s
+  //   steer(e, vx, vy, dt)   may change the way somebody is about to walk
+  GT.lands = {
+    // The parish: a sea that climbs and falls, and quickens whoever stands in it.
+    shore: (run) => ({ step() {}, blow() {}, smash() {}, trample() {}, heat() {}, sung() {}, steer() {}, peril: () => 0, lesson: () => null, firm: () => null, depth: (x, y) => terrain.depth(x, y, run.tide.level) }),
+  };
 })(window.GT = window.GT || {});
