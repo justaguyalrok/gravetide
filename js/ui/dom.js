@@ -45,24 +45,32 @@
   // Of several answers to one question, only the one that is chosen can be stepped onto. From there, `turn` changes it.
   const within = (root) => [...root.querySelectorAll(FOCUSABLE)].filter((e) => e.offsetParent !== null && (e.type !== 'radio' || e.checked));
 
-  // Picks the nearest thing in the direction pressed; wraps round at the ends.
-  // Whatever lies at least partly straight ahead, however long or short it is, comes before anything to the side,
-  // and left and right never leave the row.
+  // A row of cards. It keeps in mind which of them was last in hand.
+  function cards(list) {
+    const el = h('div.cards', { onfocusin: (e) => { el.last = e.target; } }, list);
+    return el;
+  }
+
+  // Up and down go from row to row, left and right stay in the one they are in, and both go round at the ends. Of a row,
+  // whatever lies at least partly straight ahead comes first, however long or short it is, and then what is least to the
+  // side; but a row of cards is come back to at the one that was last in hand.
   function move(root, dx, dy) {
     const all = within(root), now = document.activeElement;
     if (!all.length) return false;
     if (!all.includes(now)) { all[0].focus({ preventScroll: true }); return true; }
-    const a = now.getBoundingClientRect(), aside = (from, to, start, end) => { const gap = Math.max(start - to, from - end); return gap > 0 ? 1e4 + gap * 2 : 0; };
-    let best = null, score = Infinity, far = null, last = -Infinity;
-    for (const e of all) {
-      if (e === now) continue;
-      const b = e.getBoundingClientRect(), x = b.left + b.width / 2 - a.left - a.width / 2, y = b.top + b.height / 2 - a.top - a.height / 2;
-      const along = x * dx + y * dy, across = dy ? aside(a.left, a.right, b.left, b.right) + Math.abs(x) * 0.01 : aside(a.top, a.bottom, b.top, b.bottom) + Math.abs(y) * 0.01;
-      if (dx && across >= 1e4) continue;
-      if (along > 4) { const v = along + across; if (v < score) { score = v; best = e; } } else if (along < -4) { const v = -along - across; if (v > last) { last = v; far = e; } }
+    const level = (p, q) => Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top) > 4, least = (list, f) => list.reduce((p, q) => (f(q) < f(p) ? q : p));
+    const a = now.getBoundingClientRect(), way = dx + dy, mid = (b) => (dx ? b.left + b.right : b.top + b.bottom) / 2;
+    const others = all.filter((e) => e !== now).map((e) => ({ e, b: e.getBoundingClientRect() })).filter((o) => level(o.b, a) === !!dx);
+    if (!others.length) return false;
+    const ahead = others.filter((o) => (mid(o.b) - mid(a)) * way > 0), from = ahead.length ? ahead : others;
+    let to;
+    if (dx) to = least(from, (o) => mid(o.b) * way).e;
+    else {
+      const first = least(from, (o) => (way > 0 ? o.b.top : -o.b.bottom)), row = from.filter((o) => level(o.b, first.b));
+      to = least(row, ({ b }) => Math.max(0, b.left - a.right, a.left - b.right) * 1e4 + Math.abs(b.left + b.right - a.left - a.right)).e;
+      const { last } = to.closest('.cards') || {};
+      if (row.some((o) => o.e === last)) to = last;
     }
-    const to = best || far;
-    if (!to) return false;
     to.focus({ preventScroll: false });
     return true;
   }
@@ -74,5 +82,5 @@
     if (to) to.click();
   }
 
-  GT.dom = { h, picture, drawing, rank, within, move, turn };
+  GT.dom = { h, picture, drawing, rank, within, cards, move, turn };
 })(window.GT = window.GT || {});

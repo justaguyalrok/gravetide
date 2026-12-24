@@ -213,7 +213,7 @@
       if (g && e.rise <= 0 && !e.hidden && !v.met.has(e) && v.near(e.x, e.y, -12)) { v.met.add(e); meet(v, e, g); }
       if (goes && e.rise <= 0) goes(v, e, now);
       if (e.stun > 0) continue;
-      if (e.state === 'lunge') { // too quick to follow: only the line of it is left
+      if (e.state === 'lunge' && !(e.high > 0) && !d.route) { // too quick to follow: only the line of it is left
         const big = d.elite, duel = d.brain === 'duel', h = duel ? 20 : big ? 13 : 8, back = duel ? 6 : big ? 30 : 16, kind = duel ? G.fathom : G.blush, wide = duel ? 13 : big ? 8 : 4;
         for (let i = big ? -2 : -1; i <= (big ? 2 : 1); i++) {
           const o = (i * wide) / (big ? 2 : 1), ox = -e.ay * o - e.ax * back, oy = e.ax * o - e.ay * back - h;

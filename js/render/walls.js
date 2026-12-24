@@ -1,7 +1,7 @@
-// The two walls that run out across the shore at the keeper, worked out afresh for
-// every picture: the sound of the bell, which has gaps to stand in, and the earth
-// (or the water) that a great foot throws up. Whatever else they do, the bright line
-// at the front of each is exactly where it hurts.
+// The walls that run across the ground at the keeper, worked out afresh for every
+// picture: the sound of the bell, which has gaps to stand in; the earth (or the
+// water) that a great foot throws up; and the dark itself, which runs inwards.
+// Whatever else they do, the bright line at the front of each is exactly where it hurts.
 (function (GT) {
   'use strict';
 
@@ -12,6 +12,7 @@
   const TAIL = 27;
   const TONE = ['#4a1a2a', '#7a2c33', '#a33a40', '#e8705c', '#f9a784', '#ffe8d2'].map((h) => pack(h));
   const SEA = ['#0d2c3c', '#1f5c70', '#7e4650', '#e8705c', '#f9a784', '#ffe8d2'].map((h) => pack(h)); // the same, with the sea behind it
+  const GLARE = ['#3a2410', '#8a5a1c', '#e6a934', '#e8705c', '#ffe58a', '#fffbe0'].map((h) => pack(h)); // and with a lantern behind it
   const EARTH = ['#1c1517', '#4a2c22', '#7d4a30', '#b97a4c', '#ffd0a8'].map((h) => pack(h)), WATER = ['#0f2f3a', '#2f7076', '#5fa198', '#a9d6c4', '#ffe8d2'].map((h) => pack(h));
 
   // For each of 1024 directions: how far it is, in turns of the table, to the nearest gap. 0 is inside one.
@@ -80,5 +81,45 @@
     }
   }
 
-  GT.walls = { sound, quake, TAIL, SEA };
+  // The dark, closing in on (x, y): it lies from r - half to r + half, and smokes away behind. gaps, wide: where it is torn, and how
+  // far to each side; lit(x, y): whether there is lamplight at a place in the world, where it does not come.
+  const VEIL = ['#0b0817', '#1a1030', '#33215a', '#5a3f96', '#a78cf0', '#e8705c', '#ffb09a'].map((h) => pack(h)), SMOKE = 44;
+  const cut = new Uint8Array(1024); // the directions in which the edge of the light runs across it, where every pixel has to be asked
+  function closing(sheet, x, y, r, half, gaps, wide, lit, time, ox, oy) {
+    const { pixels, W, H } = sheet, front = Math.max(0, r - half), out = front + half * 2 + SMOKE, px1 = (TAU / 1024) * r;
+    for (let i = 0; i < 1024; i++) {
+      const a = (i / 1024) * TAU, c = Math.cos(a), s = Math.sin(a), n = lit(x + c * front, y + s * front) + lit(x + c * r, y + s * r) + lit(x + c * (r + half), y + s * (r + half));
+      open[i] = n === 3 || gaps.some((g) => Math.abs(turn(a, g)) < wide) ? 0 : 1024;
+      cut[i] = n > 0;
+    }
+    for (const step of [1, -1]) for (let n = 0, i = 0, far = 1024; n < 2048; n++, i = (i + step) & 1023) { far = open[i] === 0 ? 0 : far + 1; if (far < open[i]) open[i] = far; }
+    x = Math.round(x) - ox; y = Math.round(y) - oy;
+    let l = W, e = -1, t = H, b = -1;
+    for (let py = Math.max(0, Math.ceil(y - out)), end = Math.min(H - 1, Math.floor(y + out)); py <= end; py++) {
+      const v = py - y, q = out * out - v * v;
+      if (q <= 0) continue;
+      const far = Math.sqrt(q), p = front * front - v * v, hole = p > 0 ? Math.sqrt(p) : 0, row = py * W, by = ((py + oy) & 3) << 2, line = ((py + oy) & 127) << 7;
+      for (let side = 0; side < 2; side++) {
+        const a = Math.max(0, side ? Math.ceil(x + hole) : Math.ceil(x - far)), z = Math.min(W - 1, side ? Math.floor(x + far) : Math.floor(x - hole) - (hole === 0 ? 1 : 0));
+        for (let px = a; px <= z; px++) {
+          const dx = px - x, at = round(dx, v), gap = open[at];
+          if (gap === 0) continue;
+          const u = Math.sqrt(dx * dx + v * v) - front, d = BAYER[by | ((px + ox) & 3)], wx = px + ox, wy = py + oy;
+          let c, end = gap * px1;
+          if (cut[at]) { if (lit(wx, wy)) continue; if (lit(wx - 2, wy) || lit(wx + 2, wy) || lit(wx, wy - 2) || lit(wx, wy + 2)) end = 0; }
+          if (u < 2 || end < 2 && u < half * 2) c = (at + ((time * 160) | 0)) & 15 ? 5 : 6;
+          else {
+            const n = grain[(((u * 1.6 - time * 30) & 127) << 7) | ((at * px1 * 0.8 + u * 0.9) & 127)] / 16, back = (u - half * 2) / SMOKE; // it comes on in folds, like smoke
+            if (back > 0 && (1 - back) * (1 - back) * Math.min(1, end / 14) * 22 <= d + n * 0.6) continue;
+            c = u < 3 ? 4 : u < 6 ? (d < 8 ? 4 : 3) : u < 9 ? (d < 6 ? 3 : 2) : n + d * 0.2 > 13.4 ? 3 : n + d * 0.3 > 11 ? 2 : n > 7 ? 1 : 0;
+          }
+          pixels[row + px] = VEIL[c];
+        }
+        if (a <= z) { if (a < l) l = a; if (z > e) e = z; if (py < t) t = py; if (py > b) b = py; }
+      }
+    }
+    if (b >= t) sheet.touch(l, t, e, b);
+  }
+
+  GT.walls = { sound, quake, closing, TAIL, SEA, GLARE };
 })(window.GT = window.GT || {});

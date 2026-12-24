@@ -11,6 +11,7 @@
 
   const COLOURS = {
     lamp: [255, 206, 138], hearth: [255, 184, 104], candle: [255, 176, 96], fire: [255, 150, 74], white: [255, 250, 232],
+    gas: [255, 188, 112], mantle: [255, 236, 190],
     storm: [150, 214, 255], brine: [98, 226, 188], violet: [168, 128, 255], pearl: [190, 160, 255], rose: [255, 132, 132], red: [255, 80, 64],
   };
 
@@ -32,6 +33,30 @@
     g.putImageData(im, 0, 0);
     if (cache.size > 140) cache.clear();
     cache.set(key, c);
+    return c;
+  }
+
+  // The light of a street lamp on the ground, the same all over but for a little more of it in the middle, with an edge
+  // that one can see: `squash` times as high as it is wide.
+  const pools = new Map();
+  function pool(colour, r, squash) {
+    r = Math.max(8, Math.round(r / 4) * 4);
+    const key = colour + r;
+    let c = pools.get(key);
+    if (c) return c;
+    c = document.createElement('canvas');
+    const w = r + 1, h = Math.ceil(r * squash) + 1, STEPS = 9;
+    c.width = w * 2; c.height = h * 2;
+    const g = c.getContext('2d'), im = g.createImageData(w * 2, h * 2), d = im.data, [R, G, B] = COLOURS[colour];
+    for (let y = 0, o = 0; y < h * 2; y++) for (let x = 0; x < w * 2; x++, o += 4) {
+      const q = 1 - Math.hypot(x + 0.5 - w, (y + 0.5 - h) / squash) / r;
+      if (q <= 0) continue;
+      const rim = q * r < 2 ? 0.16 : 0, k = Math.min(1, Math.floor((0.36 + rim + 0.64 * Math.pow(q, 0.8)) * STEPS + (BAYER[(y & 3) * 4 + (x & 3)] + 0.5) / 16) / STEPS);
+      d[o] = R * k; d[o + 1] = G * k; d[o + 2] = B * k; d[o + 3] = 255;
+    }
+    g.putImageData(im, 0, 0);
+    if (pools.size > 60) pools.clear();
+    pools.set(key, c);
     return c;
   }
 
@@ -65,6 +90,13 @@
       if (this.taken[at] === this.id) return;
       this.taken[at] = this.id;
       this.add(x, y, r, colour, strength);
+    }
+    pool(x, y, r, squash, colour, strength) {
+      if (r < 6 || strength <= 0) return;
+      const c = pool(colour, r, squash), px = Math.round(x) - (c.width >> 1), py = Math.round(y) - (c.height >> 1);
+      if (px > this.canvas.width || py > this.canvas.height || px + c.width < 0 || py + c.height < 0) return;
+      this.g.globalAlpha = Math.min(1, strength);
+      this.g.drawImage(c, px, py);
     }
     // One with a shape of its own, given as [x0, y0, x1, y1, ...], such as a beam.
     fill(p, colour, strength) {

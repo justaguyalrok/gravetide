@@ -138,6 +138,7 @@
     linger(dt) {
       this.outro = (this.outro || 0) + dt;
       if (this.state === 'dawn') {
+        if (this.land.morning) this.land.morning(dt);
         for (const e of this.foes) { e.px = e.x; e.py = e.y; if (e.hp > 0 && this.rng.chance(dt * 3)) this.slay(e, null); }
         this.stepDrops(dt);
         this.sweep();
@@ -190,7 +191,7 @@
       if (e.hp <= 0) return;
       if (e.def.prop) { e.hp = 0; this.breakOpen(e); return; }
       const crit = this.rng() < this.mods.crit;
-      let dmg = amount * this.mods.might * (crit ? 2 : 1) * (e.frail > 0 ? 1.35 : 1) * e.guard;
+      let dmg = amount * this.mods.might * (crit ? 2 : 1) * (e.frail > 0 ? 1.35 : 1) * e.guard * e.soft;
       dmg *= 0.92 + this.rng() * 0.16;
       if (w) { dmg *= 1 + w.practice * PRACTICE; w.dealt += Math.min(dmg, e.hp); }
       e.hp -= dmg;
@@ -225,7 +226,7 @@
       this.emit(how || 'slain', e.x, e.y, e);
       if (d.xp) this.dropGlass(e.x, e.y, d.xp * this.worth);
       if (d.hoard) for (let i = 0; i < d.hoard; i++) this.dropGlass(e.x + this.rng.range(-22, 22), e.y + this.rng.range(-16, 16), (this.time < 200 ? 3 : 5) * this.worth);
-      if (d.spill && !how) GT.spill(this, e);
+      if (d.last && !how) GT.lasts[d.last](this, e);
       if (d.brood) for (let i = 0; i < d.brood; i++) this.spawn(this.place.brood, e.x + this.rng.range(-16, 16), e.y + this.rng.range(-10, 10));
       if (d.elite) { this.stats.elites++; this.drop('pearl', e.x, e.y); }
       if (d.rare) { this.stats.thieves++; this.drop('pearl', e.x, e.y); }
@@ -320,8 +321,8 @@
       const e = {
         id: this.uid++, def, x, y, px: x, py: y, kx: 0, ky: 0, r: def.r, mass: def.mass, hp, maxHp: hp,
         face: x > this.keeper.x ? -1 : 1, anim: this.rng.range(0, 2), t: this.rng.range(0, 1), state: 'move', wet: false,
-        flash: 0, flashNext: 0, slow: 0, slowT: 0, stun: 0, burn: 0, burnT: 0, burnA: 0, burnBy: null, frail: 0, guard: 1,
-        tick: [0, 0, 0, 0], ghost: def.brain === 'pulse' || def.brain === 'lurk' || def.prop || def.boss, hidden: false, rise: 0.35,
+        flash: 0, flashNext: 0, slow: 0, slowT: 0, stun: 0, burn: 0, burnT: 0, burnA: 0, burnBy: null, frail: 0, guard: 1, soft: 1, lit: false, fuse: 0,
+        tick: [0, 0, 0, 0], ghost: def.ghost || def.prop || def.boss, hidden: false, rise: 0.35,
         variant: def.variants ? this.rng.int(0, def.variants - 1) : 0, wander: this.rng.range(0, 6.28), ax: 0, ay: 0, pace: this.rng.range(0.9, 1.12),
       };
       this.foes.push(e);

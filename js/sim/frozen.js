@@ -4,17 +4,7 @@
   'use strict';
 
   const { TAU, clamp, turn } = GT.util;
-  const head = (dx, dy, d, v) => GT.setVelocity((dx / d) * v, (dy / d) * v);
-  const { brains } = GT;
-
-  // Stays about as far off as it can reach, and circles.
-  function hover(e, dx, dy, d, v, range) {
-    const way = e.id & 1 ? 1 : -1;
-    if (d > range) head(dx, dy, d, v);
-    else if (d < range * 0.6) head(-dx, -dy, d, v * 0.8);
-    else GT.setVelocity((-dy / d) * v * 0.45 * way, (dx / d) * v * 0.45 * way);
-  }
-  const become = (e, state, t) => { e.state = state; e.t = t || 0; };
+  const { brains, head, hover, become } = GT;
 
   // A harpoon on its way. It flies `far`, and sticks in the ice.
   GT.spear = function (run, e, cx, cy, far) {
@@ -190,7 +180,7 @@
   });
 
   // The pot tips over.
-  GT.spill = function (run, e) {
+  GT.lasts.spill = function (run, e) {
     run.hostile.push({ kind: 'oil', x: e.x, y: e.y, r: 24, life: 3.6, damage: 9, fire: 9 * run.worth * GT.night.toughness(run.hour) * 0.5, t: 0, by: e.def });
     run.emit('spill', e.x, e.y, e);
   };

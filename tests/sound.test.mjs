@@ -89,6 +89,34 @@ test('a piece plays only instruments that are ready for it, in time, in tune and
   }
 });
 
+test('the organ is cranked faster, the worse the Lamplighter takes it', () => {
+  const pace = [0.6, 0.8, 1].map((heat) => GT.score.pace(PIECES[SUITES.mile.master], { tide: 4, heat }));
+  assert.ok(pace[0] > pace[1] && pace[1] > pace[2] && pace[2] > pace[0] * 0.6, `${pace}`);
+  for (const piece of Object.values(PIECES)) for (const heat of [0, 0.5, 1]) { const s = GT.score.pace(piece, { tide: 0, heat }); assert.ok(s > 0.1 && s < 0.6, `${s} seconds`); }
+});
+
+test('the music box runs down, and never comes to its last note', () => {
+  const piece = PIECES[SUITES.mile.silence], times = [], notes = [];
+  for (let n = 0; n < piece.once; n++) piece.bar(n, (who, m, at) => { if (who === 'tines') { times.push(n * (piece.beats || 6) + at); notes.push(m); } }, { tide: 4, heat: 0 });
+  const gaps = times.slice(1).map((t, i) => t - times[i]), mean = (list) => list.reduce((s, v) => s + v, 0) / list.length;
+  assert.ok(notes.length > 12 && gaps.every((g) => g >= 0), `${notes.length} notes`);
+  assert.ok(mean(gaps.slice(-4)) > mean(gaps.slice(0, 4)) * 2.2, `${gaps.map((g) => g.toFixed(1))}`);
+  assert.notEqual(Math.round(notes.at(-1)) % 12, 7, 'it would have been a G');
+});
+
+test('when every lamp comes on again it is a run of small bells, and not three dozen explosions', () => {
+  const one = heard({ type: 'lamplit', a: 3 }), many = [0, 1, 2, 3, 4, 5].map((a) => heard({ type: 'lamplit', a, b: true })[0]);
+  assert.notEqual(one[0][0], many[0][0]);
+  assert.ok(recipes[many[0][0]][1] < recipes[one[0][0]][1] * 0.6, 'and a good deal softer');
+  assert.ok(new Set(many.map(([, o]) => o.rate)).size > 3, 'not all of them on one note');
+});
+
+test('what the Lamplighter swings is not what the keeper swings', () => {
+  const [[his]] = heard({ type: 'swing', a: { def: GT.foes.lamplighter } }), hers = [1, 0, 2].map((form) => heard({ type: 'swing', a: form })[0][0]);
+  assert.ok(recipes[his] && !hers.includes(his), `${his}, ${hers}`);
+  assert.deepEqual(hers, ['swing', 'swing', 'swing']);
+});
+
 test('the ice tells how near it is to giving way', () => {
   const run = new GT.Run({ seed: 5, place: 'hulks' }), k = run.keeper, { ice } = GT;
   run.director.step = () => {}; run.foes.length = 0;

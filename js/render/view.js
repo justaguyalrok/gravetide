@@ -198,7 +198,7 @@
         if (e.hidden) continue;
         at(e);
         const d = e.def;
-        if (!seen(ax, ay, d.boss ? 210 : 60)) continue;
+        if (!seen(ax, ay, d.boss ? 210 : d.route ? 130 : 60)) continue;
         const depth = d.floats ? 0 : land.depth(ax | 0, ay | 0);
         e.sx = Math.round(ax - ox); e.sy = Math.round(ay - oy);
         if (e.flash > 0.05 && !d.boss) { e.sx += Math.round((e.hitX || 0) * 2); e.sy += Math.round(e.hitY || 0); }
@@ -238,7 +238,7 @@
       for (const g of run.drops) if (g.sx !== undefined && g.kind !== 'glass') F.foot(g.sx, g.sy + 6, 12);
       for (let i = 0; i < n; i++) {
         const o = list[i], e = o.a;
-        if (o.kind === 'foe' || o.kind === 'boss' && master.stands(e)) { const wet = e.sink > 0 && !(e.rise > 0); F.foot(e.sx, e.sy + (wet ? 1 : 0), e.def.shadow, wet, time * 5 + e.id); }
+        if (o.kind === 'foe' || o.kind === 'boss' && master.stands(e) && !master.tiptoe) { const wet = e.sink > 0 && !(e.rise > 0); F.foot(e.sx, e.sy + (wet ? 1 : 0), e.def.shadow, wet, time * 5 + e.id); }
       }
       F.foot(hx, hy + (ksink ? 1 : 0), 18, ksink > 0, time * 5);
       ctx.putImageData(this.image, 0, 0);
@@ -248,6 +248,7 @@
       weather.moonlight(L.g, W, H, ox, oy);
       sea.lay(L.g, 'lighter'); L.g.globalCompositeOperation = 'lighter';
       if (lamp > 0) { const r = reach + (flick === 1 ? 4 : flick === 3 ? -3 : 0); L.add(hx + k.face * 8, hy - 18, r, this.scene.lamp, 0.95); L.add(hx + k.face * 8, hy - 20, 56 * lamp, 'white', 0.35); }
+      if (this.scene.light) this.scene.light(this, L, run, time);
       arms.light(this, L, run, q); GT.crew.light(this, L, run, q);
       for (let i = 0; i < n; i++) { const o = list[i]; if (o.kind === 'prop' && o.glim && o.b < 8) L.add(o.x - ox, o.y - o.glim.up - oy, o.glim.r + (((time * 9 + o.seed * 7) | 0) % 3) * 3, o.glim.colour, 0.75); }
       for (const g of run.drops) if (g.kind !== 'glass' && g.sx !== undefined) L.add(g.sx, g.sy - 4, 54, g.kind === 'pearl' ? 'pearl' : g.kind === 'flare' ? 'fire' : 'lamp', 0.8);
@@ -279,12 +280,14 @@
       if (morning > 0) this.daybreak(ctx, W, H, morning, time);
       rays.lay(ctx, 'lighter');
       weather.halo(ctx, hx + k.face * 8, hy - 20, lamp);
+      if (this.scene.halo) this.scene.halo(this, ctx, run, time);
 
       // ------------------------------------------------ what shines by itself
       for (const g of run.drops) if (g.kind === 'glass' && g.sx !== undefined) SP.glow(ctx, 'glass' + g.tier, turnOf(g), g.sx, g.sy);
       for (let i = 0; i < n; i++) this.shine(ctx, list[i], time);
       for (const g of this.ghosts) { ctx.globalAlpha = g.bright * (1 - g.t / 0.26); const x = Math.round(g.x - ox), y = Math.round(g.y - oy); if (g.first) SP.tint(ctx, g.t < 0.07 ? g.first : g.then, g.name, g.frame, x, y, g.flip); else SP.draw(ctx, g.name, g.frame, x, y, g.flip); }
       ctx.globalAlpha = 1;
+      if (this.scene.shine) this.scene.shine(this, glow, run, time);
       this.warnings(glow, run, ox, oy, time);
       arms.water(this, glow, run, q);
       fx.paintBits(glow, ox, oy, true);
@@ -318,7 +321,7 @@
         const o = list[i], a = o.a;
         let x, y, half, tall, wet;
         if (o.kind === 'foe') { if (a.rise > 0.2 || this.fx.thrift > 1) continue; x = a.sx; y = a.sy; half = a.def.r * 0.8; tall = a.def.eyes * 1.1; wet = a.sink > 0; }
-        else if (o.kind === 'prop') { const s = SP.get(a); if (o.b >= s.ay) continue; x = o.x - ox; y = o.y - oy - 1; half = Math.min(11, s.w * 0.24); tall = s.ay - o.b; wet = o.b > 0; }
+        else if (o.kind === 'prop') { const s = SP.get(a); if (o.b >= s.ay) continue; x = o.x - ox; y = o.y - oy - 1; half = GT.girth[a] || Math.min(11, s.w * 0.24); tall = s.ay - o.b; wet = o.b > 0; }
         else if (o.kind === 'boss') { if (!this.master.stands(a)) continue; x = a.sx; y = a.sy - 4; half = this.master.half; tall = this.master.tall; wet = a.sink > 0; }
         else if (o.kind === 'ship') { x = o.x; y = o.d; half = 22; tall = 20; wet = false; }
         else if (o.kind === 'keeper' && (storm || morning > 0)) { x = o.x; y = o.d; half = 6; tall = 30; wet = o.b > 0; }
@@ -361,13 +364,22 @@
       for (const h of run.hostile) { const { warn } = threats[h.kind]; if (warn) warn(dot, h, Math.round(h.x - ox), Math.round(h.y - oy), time); }
     }
 
+    // How much is left to be seen of something tall while the keeper k is behind it.
+    veil(name, x, y, k) {
+      const [half, high] = GT.hides[name], inside = Math.min(half + 8 - Math.abs(k.x - x), y - k.y, k.y - y + high + 10);
+      return 1 - 0.62 * clamp(inside / 12, 0, 1);
+    }
+
     // One body, in painter's order.
     body(ctx, o, time) {
       const a = o.a;
       switch (o.kind) {
         case 'prop': {
           const s = SP.get(a);
-          if (o.b < s.ay) SP.draw(ctx, a, o.d, o.x - this.ox, o.y - this.oy, o.c, o.b);
+          if (o.b >= s.ay) return;
+          if (GT.hides[a]) ctx.globalAlpha = this.veil(a, o.x, o.y, this.run.keeper);
+          SP.draw(ctx, a, o.d, o.x - this.ox, o.y - this.oy, o.c, o.b);
+          ctx.globalAlpha = 1;
           return;
         }
         case 'find': SP.draw(ctx, a.kind, a.age * 8, o.x, o.d); return;
@@ -375,6 +387,7 @@
           const p = blows.look(a), d = a.def, flip = a.face < 0;
           let x = a.sx, y = a.sy;
           if (d.floats) y -= d.floats + Math.round(Math.sin(a.anim * 4.2 + a.wander) * 2);
+          if (a.high > 0) y -= Math.round(a.high);
           if (d.brain === 'stomp' && a.state === 'coil') y -= Math.round(Math.sin(clamp(a.t / 0.95, 0, 1) * Math.PI) * 9);
           if (a.state === 'coil') x += ((time * 30) | 0) & 1;
           a.dx = x; a.dy = y;

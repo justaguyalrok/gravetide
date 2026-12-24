@@ -116,3 +116,50 @@ test('footprints go with the ice they are on', () => {
   assert.equal(floe.under(s.run)(at), true);
   assert.ok(floe.mirror(s.run)(at) > 0.9);
 });
+
+// ------------------------------------------------------------- the street of the Unlit Mile
+
+const street = GT.grounds.street;
+function mile(level) {
+  const run = new GT.Run({ seed: 5, place: 'mile' }), traces = new GT.Traces();
+  run.tide.level = level;
+  const x = Math.floor(run.keeper.x) - W / 2, y = Math.floor(run.keeper.y) - H / 2;
+  traces.cover(x, y, W, H);
+  return { run, traces, x, y, paint(time = 5, spare = false, out = new Uint32Array(W * H)) { street.paint(out, W, H, x, y, run, time, traces, 0, null, spare); return out; } };
+}
+
+test('the street is under water exactly where the rules say so', () => {
+  const dry = mile(0).paint();
+  for (const level of [0.2, 0.45, 0.78]) {
+    const s = mile(level), out = s.paint(), under = street.under(s.run);
+    let wet = 0, changed = 0, firm = 0, touched = 0;
+    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+      const o = j * W + i, d = s.run.land.depth(s.x + i, s.y + j);
+      assert.equal(under((((s.y + j) & 1023) << 10) | ((s.x + i) & 1023)), d > 0);
+      if (d > 0.012) { wet++; if (out[o] !== dry[o]) changed++; }
+      if (d < -0.05) { firm++; if (out[o] !== dry[o]) touched++; }
+    }
+    assert.ok(wet > 300 && firm > 300, `${level}: ${wet} under water, ${firm} not`);
+    assert.equal(touched, 0, `${level}: ${touched} of ${firm} pixels of dry street have changed`);
+    assert.ok(changed > wet * 0.995, `${level}: only ${changed} of ${wet} pixels of water look any different`);
+  }
+});
+
+test('the road goes under before the pavement does', () => {
+  const s = mile(0.4), under = street.under(s.run), [from, to] = GT.street.ROAD, n = { road: 0, path: 0 }, wet = { road: 0, path: 0 };
+  for (let y = 0; y < 1024; y += 2) for (let x = 0; x < 1024; x += 2) { const v = y & 511, on = v >= from && v < to ? 'road' : 'path'; n[on]++; if (under((y << 10) | x)) wet[on]++; }
+  assert.ok(wet.road / n.road > 0.6 && wet.path / n.path < 0.25, `${wet.road / n.road} of the road, ${wet.path / n.path} of the pavement`);
+});
+
+test('black water is darker than any stone, so that one can tell where one is wading', () => {
+  const s = mile(0.5), out = s.paint(), at = (deep) => { let sum = 0, n = 0; for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const d = s.run.land.depth(s.x + i, s.y + j); if (deep ? d > 0.06 : d < -0.05) { sum += light(out[j * W + i]); n++; } } return sum / n; };
+  assert.ok(at(false) > 1.8 * at(true), `stone ${at(false)}, water ${at(true)}`);
+});
+
+test('a slow machine gets the same street, a half at a time', () => {
+  const s = mile(0.4), whole = s.paint(9), out = new Uint32Array(W * H);
+  s.paint(9, true, out); s.paint(9, true, out); s.paint(9, true, out);
+  let off = 0;
+  for (let i = 0; i < out.length; i++) if (out[i] !== whole[i]) off++;
+  assert.equal(off, 0);
+});

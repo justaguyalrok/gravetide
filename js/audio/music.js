@@ -117,7 +117,7 @@
 
   // ------------------------------------------------------------- the pieces, a bar at a time
 
-  // eighth: seconds; beats: how many of them to a bar, 6 unless it says otherwise; with: what it needs besides the common instruments;
+  // eighth: seconds, or a function of the mood; beats: how many of them to a bar, 6 unless it says otherwise; with: what it needs besides the common instruments;
   // once: how many bars there are, for one that is not played round and round.
   // play(instrument, midi note, when in eighths, length in eighths, loudness, pan)
   const PIECES = {
@@ -212,6 +212,9 @@
     },
   };
 
+  // How long an eighth of a piece is at the moment
+  const pace = (piece, mood) => (typeof piece.eighth === 'function' ? piece.eighth(mood) : piece.eighth);
+
   // Plays one note of a rendered instrument by changing its speed.
   function note(c, instrument, dry, wet, t, midi, len, g, pan) {
     if (!instrument) return;
@@ -231,5 +234,5 @@
   // far: something that sounds in the distance now and then.
   const SUITES = { parish: { night: 'night', master: 'belfry', morning: 'morning', silence: 'silence', beds: { sea: [0.16, 0.32] } } };
 
-  GT.score = { INSTRUMENTS, PIECES, SUITES, BEDS: { sea, rain }, bed, note, hz };
+  GT.score = { INSTRUMENTS, PIECES, SUITES, BEDS: { sea, rain }, bed, note, pace, hz };
 })(window.GT = window.GT || {});

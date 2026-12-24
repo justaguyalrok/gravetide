@@ -66,6 +66,7 @@
     ink: { cool: 5, fray: 9, rise: 4, ramp: [[6, '#6a3fa0', 0.55], [20, '#a585e0', 0.92], [38, '#4a3079', 0.96], [66, '#1f1238', 1], [112, '#0c0818', 1]] },
     bone: { cool: 12, fray: 6, rise: 0, ramp: [[8, '#41525c', 0.3], [40, '#7f9aa3', 0.5], [88, '#b9d0cf', 0.74], [140, '#e6f0e6', 0.94], [196, '#ffffff', 1]] },
     coral: { cool: 9, fray: 6, rise: 0, ramp: [[8, '#4b1d2e', 0.5], [36, '#a33a40', 0.72], [80, '#e8705c', 0.92], [134, '#f9a784', 1], [190, '#ffe0c4', 1]] },
+    gas: { cool: 8, fray: 10, rise: 1, taper: 62, ramp: [[8, '#101f4e', 0.55], [30, '#1b3f96', 0.84], [66, '#2f6fd2', 1], [114, '#5ea6f2', 1], [172, '#b2daff', 1], [218, '#f4fbff', 1]] },
     // Light and nothing else: these are added to whatever is there, so that whoever stands in a beam is lit by it and not hidden. They must stay last.
     ray: { cool: 13, fray: 5, rise: 0, light: true, ramp: [[4, '#150d04'], [18, '#2a1b08'], [36, '#42300f'], [58, '#5d4418'], [82, '#7d5e25'], [108, '#a07c38'], [136, '#c6a158'], [168, '#ecca86'], [204, '#fff0c8']] },
     sun: { cool: 9, fray: 7, rise: 0, light: true, ramp: [[4, '#240a03'], [18, '#451707'], [36, '#6b2a0c'], [58, '#8f4414'], [82, '#b0641f'], [108, '#cf8a36'], [136, '#e8b45e'], [168, '#ffdc98'], [204, '#fffbe6']] },
@@ -88,7 +89,11 @@
   const DUST = {
     sand: HAZE.dust.ramp,
     snow: [[8, '#5f7788', 0.3], [44, '#8ba3b0', 0.5], [92, '#b9cdd3', 0.7], [150, '#e6f1f1', 0.88]],
+    grime: [[8, '#2c2833', 0.3], [44, '#4a4148', 0.48], [92, '#6e6058', 0.66], [150, '#94846e', 0.82]],
   };
+
+  // And the murk that comes up with the dead.
+  const MURK = { sand: HAZE.murk.ramp, snow: HAZE.murk.ramp, grime: [[8, '#1d1628', 0.4], [44, '#35294a', 0.56], [96, '#54436a', 0.72], [150, '#7c6a90', 0.86]] };
 
   const number = (kinds) => Object.fromEntries(Object.keys(kinds).map((k, i) => [k, i + 1]));
 
@@ -409,7 +414,7 @@
   GT.Field = Field;
   GT.Sheet = Sheet;
   GT.KINDS = { glow: GLOW, haze: HAZE };
-  GT.DUST = DUST;
+  GT.DUST = DUST; GT.MURK = MURK;
   GT.G = number(GLOW); // the kinds by name: GT.G.flame, GT.Z.smoke
   GT.Z = number(HAZE);
   GT.paint = { pack, grain, polar, BAYER, NONE, slide, add };

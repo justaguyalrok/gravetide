@@ -153,6 +153,19 @@
   GT.brains = brains;
   GT.setVelocity = (x, y) => { vx = x; vy = y; };
 
+  // For the brains that only one place knows:
+  GT.head = toward;
+  GT.become = (e, state, t) => { e.state = state; e.t = t || 0; };
+  // stays about as far off as it can reach, and circles.
+  GT.hover = function (e, dx, dy, d, v, range) {
+    const way = e.id & 1 ? 1 : -1;
+    if (d > range) toward(dx, dy, d, v);
+    else if (d < range * 0.6) toward(-dx, -dy, d, v * 0.8);
+    else { vx = (-dy / d) * v * 0.45 * way; vy = (dx / d) * v * 0.45 * way; }
+  };
+  // And what some of them do as the last thing of all, by the name that GT.foes gives it.
+  GT.lasts = {};
+
   GT.stepFoes = function (run, dt) {
     const k = run.keeper, { foes, land } = run;
     const hw = run.view.w / 2 + 150, hh = run.view.h / 2 + 150;
@@ -171,6 +184,7 @@
         e.burnA += dt;
         if (e.burnA >= 0.5) { e.burnA -= 0.5; run.hurt(e, e.burn * 0.5, e.burnBy, 0, 0, 0); if (e.hp <= 0) continue; }
       }
+      if (e.fuse > 0 && (e.fuse -= dt) <= 0) { run.slay(e, null); continue; }
       if (((e.id + ((run.time * 6) | 0)) & 3) === 0) e.wet = land.depth(e.x, e.y) > 0;
 
       if (e.dunk > 0) { land.haul(e, dt); e.stun -= dt; continue; }
@@ -191,11 +205,11 @@
       e.kx *= fade; e.ky *= fade;
 
       // Left behind: come round from the far side instead of trailing off for ever.
-      if (!def.boss && !def.rare) {
+      if (!def.boss && !def.rare && !def.route) {
         if (e.x < k.x - hw) { e.x = e.px = k.x + hw - 30; } else if (e.x > k.x + hw) { e.x = e.px = k.x - hw + 30; }
         if (e.y < k.y - hh) { e.y = e.py = k.y + hh - 30; } else if (e.y > k.y + hh) { e.y = e.py = k.y - hh + 30; }
       }
-      if (def.damage && d < e.r + k.r && e.rise <= 0 && !e.hidden && e.stun <= 0 && run.wound(def.damage * (e.state === 'lunge' ? 1.4 : 1), e.x, e.y, def) && def.chills) k.cold = Math.max(k.cold, def.chills);
+      if (def.damage && d < e.r + k.r && e.rise <= 0 && !e.hidden && !(e.high > 0) && e.stun <= 0 && run.wound(def.damage * (e.state === 'lunge' ? 1.4 : 1), e.x, e.y, def) && def.chills) k.cold = Math.max(k.cold, def.chills);
     }
   };
 

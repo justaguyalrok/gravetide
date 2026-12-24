@@ -5,7 +5,7 @@
   'use strict';
 
   const { time: clock, count, ordinal } = GT.util;
-  const { h, picture, drawing, rank } = GT.dom;
+  const { h, picture, drawing, rank, cards } = GT.dom;
 
   const screen = (name, ...children) => h('section.screen.' + name, ...children);
   const item = (text, act, props) => h('button.item', Object.assign({ onclick: act }, props), text);
@@ -67,13 +67,13 @@
   // act.pick(place) begins a night there; act.level(difficulty) is told whenever that has changed.
   function places(endless, last, level, act) {
     const here = GT.isOpen(GT.placeOf(last), GT.save.data.records) ? GT.placeOf(last) : GT.places.parish, chosen = GT.difficultyOf(level).id;
-    const cards = Object.values(GT.places).map((p, i) => shore(p, i, endless, p === here, act.pick)), show = (id) => { for (const c of cards) c.show(id); };
+    const all = Object.values(GT.places).map((p, i) => shore(p, i, endless, p === here, act.pick)), show = (id) => { for (const c of all) c.show(id); };
     show(chosen);
     const el = screen('veil.choice.shores',
       h('div', h('h2', endless ? 'Endless night' : 'Choose a shore'), levels(chosen, (id) => { show(id); act.level(id); })),
-      h('div.cards', cards),
+      cards(all),
       item('Back', act.back));
-    el.tick = (dt, still) => { for (const c of cards) c.view.step(dt, c === document.activeElement, still); };
+    el.tick = (dt, still) => { for (const c of all) c.view.step(dt, c === document.activeElement, still); };
     return el;
   }
 
@@ -174,7 +174,7 @@
 
   const levelUp = (run, act) => screen('veil.choice',
     h('h2', `Level ${run.level - run.owed + 1}`),
-    h('div.cards', run.offers.map((o, i) => card(o, i, act.pick))),
+    cards(run.offers.map((o, i) => card(o, i, act.pick))),
     h('button.redraw', { onclick: act.reroll, disabled: run.rerolls <= 0 }, 'Redraw ', h('span', run.rerolls === 1 ? 'one left' : `${run.rerolls} left`)));
 
   function evolve(run, act) {
@@ -183,7 +183,7 @@
       : run.weapons.every((q) => q.form) ? 'Every weapon you hold has changed already. This one is for you.' : 'You carry pearls enough for every weapon. This one is for you.';
     return screen('veil.choice.evolve',
       h('div', h('h2.big', 'The pearl opens'), h('p.fog', { style: { 'margin-top': 'calc(5 * var(--u))' } }, what)),
-      h('div.cards', run.offers.map((o, i) => card(o, i, act.pick))));
+      cards(run.offers.map((o, i) => card(o, i, act.pick))));
   }
 
   // ------------------------------------------------------------- the end of a night

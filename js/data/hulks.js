@@ -6,7 +6,7 @@
     id: 'hulks',
     name: 'The Winter Hulks',
     motto: 'Dark ice is thin.',
-    opens: { time: 240, say: 'Opens once you have lasted four minutes.' },
+    opens: { time: 240, say: 'Opens after four minutes in the parish.' },
     sea: { low: [0.1, 0.14, 0.18, 0.24, 0.3], high: [0.3, 0.38, 0.46, 0.54, 0.62], lower: [0.22, 0.28, 0.34], higher: [0.54, 0.6, 0.66], ringing: 0.62 },
     land: 'ice',
     first: 'winterer',

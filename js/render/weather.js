@@ -30,7 +30,8 @@
     g.putImageData(im, 0, 0);
     return c;
   }
-  let fog = null, moon = null, halo = null, curtains = null;
+  let moon = null, curtains = null;
+  const fogs = {}, halos = {}; // by their colour, and by their size
   function haloed(r) {
     const c = document.createElement('canvas'), COLOUR = ['#1a1408', '#2c220e', '#443516', '#64501f', '#8f7433'].map((h) => pack(h));
     c.width = c.height = r * 2;
@@ -39,11 +40,14 @@
     g.putImageData(im, 0, 0);
     return c;
   }
-  function make() {
-    // Fine steps for the mist, since it lies over everything; coarse ones, dithered, for the light on the ground.
-    const FOG = Array.from({ length: 17 }, (_, i) => (i ? pack('#9fbcc0', i * 0.026) : 0)), LIT = ['#000000', '#0a1018', '#121b29', '#1b2a3d'].map((h) => pack(h));
-    fog = clouds(1024, 512, 1, (n, b) => FOG[clamp(Math.round((n - 0.54) * 38 + b * 0.5), 0, 16)]);
-    moon = clouds(512, 512, 1, (n, b) => LIT[clamp(Math.floor((n - 0.5) * 14 + b), 0, 3)]);
+  // Fine steps for the mist, since it lies over everything; coarse ones, dithered, for the light on the ground.
+  function fog(colour) {
+    const FOG = Array.from({ length: 17 }, (_, i) => (i ? pack(colour, i * 0.026) : 0));
+    return clouds(1024, 512, 1, (n, b) => FOG[clamp(Math.round((n - 0.54) * 38 + b * 0.5), 0, 16)]);
+  }
+  function moonlit() {
+    const LIT = ['#000000', '#0a1018', '#121b29', '#1b2a3d'].map((h) => pack(h));
+    return clouds(512, 512, 1, (n, b) => LIT[clamp(Math.floor((n - 0.5) * 14 + b), 0, 3)]);
   }
 
   // The light of an aurora on the ground: two sheets of it, which slide over each other.
@@ -53,7 +57,7 @@
   }
 
   // Added to the picture. Far from the lamp, nearer, and in its light: the length of a streak, then its end
-  const RAIN = [['#0f1b22', '#1d333e'], ['#1c2f38', '#3b5a66'], ['#38474a', '#7f9490']].map((p) => p.map((h) => pack(h))), BLOWN = { sand: ['#15130d', '#26231a', '#47412f'].map((h) => pack(h)), snow: ['#1b272d', '#33454d', '#66767a'].map((h) => pack(h)) }, FLAKE = [['#2f444f', '#4b6470'], ['#54707b', '#85a0a6'], ['#a5ada0', '#efe9d4']].map((p) => p.map((h) => pack(h))), SQUALL = [pack('#7350b0', 0.6), pack('#c9b2f4', 0.86)];
+  const RAIN = [['#0f1b22', '#1d333e'], ['#1c2f38', '#3b5a66'], ['#38474a', '#7f9490']].map((p) => p.map((h) => pack(h))), BLOWN = { sand: ['#15130d', '#26231a', '#47412f'].map((h) => pack(h)), snow: ['#1b272d', '#33454d', '#66767a'].map((h) => pack(h)), grime: ['#17120c', '#2b2218', '#4f3f2a'].map((h) => pack(h)) }, FLAKE = [['#2f444f', '#4b6470'], ['#54707b', '#85a0a6'], ['#a5ada0', '#efe9d4']].map((p) => p.map((h) => pack(h))), SQUALL = [pack('#7350b0', 0.6), pack('#c9b2f4', 0.86)];
 
   class Weather {
     constructor() { this.clear(); }
@@ -112,7 +116,7 @@
         for (let v = y0; v < H; v += 512) for (let u = x0; u < W; u += 512) g.drawImage(image, u, v);
         g.globalAlpha = 1;
       };
-      if (this.patch >= 0.05) { if (!moon) make(); lay(moon, this.drift * 0.8, this.drift * 0.24, this.patch); }
+      if (this.patch >= 0.05) { if (!moon) moon = moonlit(); lay(moon, this.drift * 0.8, this.drift * 0.24, this.patch); }
       const aurora = this.aurora + this.leapt * 1.1;
       if (aurora < 0.04) return;
       if (!curtains) hang();
@@ -125,10 +129,10 @@
     // Laid over the bodies but under the dark, so that it takes the light of the lamps.
     mistOver(ctx, W, H, ox, oy) {
       if (this.mist < 0.04) return;
-      if (!fog) make();
+      const colour = this.scene.fog || '#9fbcc0', image = fogs[colour] || (fogs[colour] = fog(colour));
       ctx.globalAlpha = Math.min(1, this.mist);
       const x0 = -((((ox + this.drift) % 1024) + 1024) % 1024) | 0, y0 = -((((oy + this.t * 0.7) % 512) + 512) % 512) | 0;
-      for (let y = y0; y < H; y += 512) for (let x = x0; x < W; x += 1024) ctx.drawImage(fog, x, y);
+      for (let y = y0; y < H; y += 512) for (let x = x0; x < W; x += 1024) ctx.drawImage(image, x, y);
       ctx.globalAlpha = 1;
     }
 
@@ -161,14 +165,14 @@
       }
     }
 
-    // The lamp's own glow, hanging in the mist.
-    halo(ctx, x, y, lamp) {
+    // A lamp's own glow, hanging in the mist.
+    halo(ctx, x, y, lamp, r = 74) {
       const k = Math.max(this.mist, this.rain * 0.7, this.snow * 0.6) * lamp;
       if (k < 0.05) return;
-      if (!halo) halo = haloed(74);
+      const image = halos[r] || (halos[r] = haloed(r));
       ctx.globalCompositeOperation = 'lighter';
       ctx.globalAlpha = Math.min(1, k);
-      ctx.drawImage(halo, Math.round(x) - 74, Math.round(y) - 74);
+      ctx.drawImage(image, Math.round(x) - r, Math.round(y) - r);
       ctx.globalAlpha = 1;
       ctx.globalCompositeOperation = 'source-over';
     }

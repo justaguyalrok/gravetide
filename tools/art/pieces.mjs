@@ -55,6 +55,28 @@ export const PIECES = {
   block: piece(20, (a, P) => a.poly([P(-6, -4), P(5, -5), P(7, 3), P(-4, 5.4)], R.church, { shade: (x, y, u, v) => 0.8 - u * 0.24 - v * 0.24 + speck(5, 0.3)(x, y) })),
   slate: piece(16, (a, P) => a.poly([P(-5.6, -2), P(4, -3), P(6, 1), P(-2, 3.4)], R.spire, { shade: (x, y, u, v) => 0.72 - u * 0.2 - v * 0.2 })),
 
+  // off the dead of the Unlit Mile, and off what they rode in on
+  topper: piece(22, (a, P) => { a.limb(...P(-6.6, 3), 1.1, ...P(6.6, 3), 1.1, R.ink, { z: 4, tone: 0.36 }); a.poly([P(-4, 3), P(-4.6, -6), P(4.6, -6), P(4, 3)], R.ink, { shade: (x, y, u) => 0.86 - u * 0.4 }); a.limb(...P(-3.8, 1), 0.8, ...P(3.8, 1), 0.8, R.plum, { z: 5, tone: 0.1 }); }),
+  boater: piece(20, (a, P, g) => { a.ball(...P(0, 0), 7, 1.8 + 3 * Math.abs(Math.sin(g)), R.canvas, { rz: 2, tone: 0.06 }); a.ball(...P(0, -1.4), 3.8, 2.8, R.canvas, { z: 4, tone: 0.1 }); a.limb(...P(-3.6, 0), 0.8, ...P(3.6, 0), 0.8, R.coral, { z: 8 }); }),
+  parasol: piece(30, (a, P) => { for (let i = 0; i < 5; i++) a.poly([P(7, 0), P(-1 - Math.abs(i - 2), -8 + i * 3.2), P(-1 - Math.abs(i - 1), -4.8 + i * 3.2)], i & 1 ? R.bone : R.coral, { shade: 0.7 - i * 0.07 }); a.limb(...P(9, 0), 0.7, ...P(-11, 0), 0.7, R.wood, { z: 3, tone: 0.14 }); }),
+  cane: piece(28, (a, P) => { a.limb(...P(-11, 0), 0.8, ...P(10, 0), 0.7, R.wood, { tone: 0.16 }); a.ball(...P(-11.6, 0), 1.7, 1.7, R.brass, { z: 3 }); }),
+  net: piece(14, (a, P) => a.poly([P(-5, -1), P(-1, -4), P(5, -2.4), P(4, 2), P(0, 4), P(-3, 2.4)], R.gauze, { shade: (x, y, u, v) => 0.8 - v * 0.2 - ((x + y) % 3 === 0 ? 0.24 : 0) })),
+  spokes: piece(26, (a, P) => { for (let i = 0; i < 20; i++) { const p = (i / 20) * TAU, q = ((i + 1) / 20) * TAU; a.limb(...P(Math.cos(p) * 9, Math.sin(p) * 9), 1.2, ...P(Math.cos(q) * 9, Math.sin(q) * 9), 1.2, R.wood, { tone: 0.06 }); } for (let i = 0; i < 6; i++) a.limb(...P(0, 0), 0.8, ...P(Math.cos(i * TAU / 6) * 8, Math.sin(i * TAU / 6) * 8), 0.7, R.wood, { z: -1 }); a.ball(...P(0, 0), 2.1, 2.1, R.iron, { z: 3, tone: 0.2 }); }),
+  tyre: piece(38, (a, P) => { for (let i = 0; i < 40; i++) { const p = (i / 40) * TAU, q = ((i + 1) / 40) * TAU; a.limb(...P(Math.cos(p) * 15.6, Math.sin(p) * 13), 0.9, ...P(Math.cos(q) * 15.6, Math.sin(q) * 13), 0.9, R.steel, { tone: 0.06 }); } for (let i = 0; i < 8; i++) a.line(...P(0, 0), ...P(Math.cos(i * TAU / 8) * 14, Math.sin(i * TAU / 8) * 12), R.steel, { z: -1, tone: 0.5 }); }),
+  panel: piece(24, (a, P) => { a.poly([P(-9, -4), P(8, -5), P(9, 4), P(-7, 5)], R.canvas, { shade: 0.6 }); a.poly([P(-4, -4.4), P(1, -4.7), P(1.6, 4.4), P(-2.6, 4.7)], R.coral, { z: 2, shade: 0.44 }); }),
+  camera: piece(20, (a, P) => { a.poly([P(-6, -4.4), P(2, -4.4), P(2, 4.4), P(-6, 4.4)], R.umber, { shade: (x, y, u, v) => 0.74 - v * 0.3 }); a.limb(...P(2, 0), 2.8, ...P(6, 0), 2.3, R.leather, { z: 1, tone: 0.12 }); a.ball(...P(7, 0), 2, 2, R.brass, { z: 4 }); }),
+  tweed: piece(18, (a, P) => { a.ball(...P(-0.6, 0), 5.2, 3.2, R.umber, { rz: 3, tone: 0.06 }); a.limb(...P(3, 1), 1.2, ...P(7, 1.8), 0.8, R.umber, { z: 3, tone: 0.1 }); }),
+  rubber: piece(14, (a, P) => a.poly([P(-5, -1), P(0, -3.4), P(5, -1), P(2, 0.6), P(3.4, 3.6), P(-1, 1.6), P(-4, 3)], R.coral, { shade: (x, y, u, v) => 0.8 - v * 0.3 })),
+  card: piece(14, (a, P) => { a.poly([P(-2.8, -4.4), P(2.8, -4.4), P(2.8, 4.4), P(-2.8, 4.4)], R.bone, { shade: 0.95 }); a.px(...P(0, 0), '#a33a40'); a.px(...P(0, 1), '#a33a40'); }),
+  turban: piece(22, (a, P) => { a.ball(...P(0, 0), 7, 4.4, R.canvas, { rz: 4, tone: 0.06, tex: (x, y) => ((x + y * 2) % 5 < 1.4 ? -0.24 : 0.02) }); a.chain([[...P(2, -3), 0.8], [...P(0, -8), 1.4], [...P(-5, -9), 0.7]], R.coral, { z: 4 }); }),
+  gilt: piece(22, (a, P) => a.chain([[...P(-8, 1), 0.8], [...P(-3, -2), 2.2], [...P(3, 0), 2.4], [...P(8, -2), 0.8]], R.gold, { tone: 0.02 })),
+  rod: piece(38, (a, P) => a.limb(...P(-15, 0), 1.9, ...P(15, 0), 1.9, R.brass, { tone: 0.06, tex: (x, y, t) => (Math.sin(t * 34) > 0.3 ? -0.28 : 0.04) })),
+  hoof: piece(18, (a, P) => { a.limb(...P(-6, -1), 2, ...P(2, 0), 1.8, R.bone, { tone: 0.04 }); a.limb(...P(2, 0), 2.6, ...P(5, 0.4), 2.6, R.gold, { z: 2 }); }),
+  saddle: piece(26, (a, P) => { a.poly([P(-9, -4), P(8, -4), P(10, 5), P(0, 8), P(-8, 5)], R.coral, { shade: (x, y, u, v) => 0.66 - v * 0.3 }); a.chain([[...P(-9, -4), 1], [...P(-8, 5), 1], [...P(0, 8), 1], [...P(10, 5), 1], [...P(8, -4), 1]], R.gold, { z: 3 }); }),
+  pane: piece(16, (a, P) => a.poly([P(-5, 1), P(-1, -5), P(3, -3), P(5, 3), P(0, 4)], R.gold, { shade: (x, y, u, v) => 1 - u * 0.2 - v * 0.3 })),
+  bar: piece(24, (a, P) => { a.limb(...P(-9, 0), 1.3, ...P(9, 0), 1.3, R.post, { tone: 0.16 }); a.limb(...P(-9, -2.6), 1, ...P(-9, 2.6), 1, R.post, { z: 2, tone: 0.24 }); }),
+  silk: piece(34, (a, P) => { a.limb(...P(-10, 5), 1.4, ...P(10, 5), 1.4, R.soot, { z: 4, tone: 0.16 }); a.poly([P(-6, 5), P(-7, -10), P(7, -10), P(6, 5)], R.soot, { shade: (x, y, u) => 0.8 - u * 0.4 }); a.limb(...P(-6, 2), 1.2, ...P(6, 2), 1.2, R.coral, { z: 5 }); }), // his hat
+
   // off the dead of the Winter Hulks, and off what they stand on
   floe: piece(24, (a, P) => { // a slab with snow on its back
     a.poly([P(-9, -1), P(-4, -6), P(5, -5), P(9.4, 1), P(3, 6.4), P(-6, 5)], R.ice, { shade: (x, y, u, v) => 0.84 - u * 0.24 - v * 0.34 + speck(21, 0.2)(x, y) });

@@ -24,6 +24,7 @@
   const SIGNS = {
     belfry: [['...#...', '..###..', '..#o#..', '.##o##.', '.##o##.', '#######', '...#...'], { '#': '#d8a53c', o: '#ffe58a' }],
     patience: [['#.....#', '##...##', '#o#.###', '.#o###.', '..###..', '..o#...', '...#...'], { '#': '#7f9fb0', o: '#d9ecf2' }],
+    lamplighter: [['...#...', '.#####.', '#..o..#', '#.owo.#', '.#.o.#.', '..###..', '...#...'], { '#': '#b8863f', o: '#ffd76a', w: '#fffbe0' }],
   };
 
   class Hud {
@@ -171,7 +172,7 @@
         if (this.tipLeft <= 0.3) el.hint.classList.remove('on');
         if (this.tipLeft <= 0) this.tip = null;
       } else if (run.state === 'play') {
-        const lesson = run.land.lesson();
+        const lesson = !run.boss && run.land.lesson(); // the last fight is no time for lessons
         if (lesson) this.hint(lesson, touch);
         if (run.time > 0.8 && !this.walked) this.hint('walk', touch);
         else if (run.time > 5) this.hint('glass', touch);

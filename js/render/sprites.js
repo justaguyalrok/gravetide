@@ -7,17 +7,17 @@
   'use strict';
 
   const FILES = {
-    main: 'assets/sprites.png', walkers: 'assets/walkers.png', frozen: 'assets/frozen.png', boss: 'assets/boss.png', patience: 'assets/patience.png',
+    main: 'assets/sprites.png', walkers: 'assets/walkers.png', frozen: 'assets/frozen.png', promenade: 'assets/promenade.png', boss: 'assets/boss.png', patience: 'assets/patience.png', lamplighter: 'assets/lamplighter.png',
     sky: 'assets/title-sky.png', clouds: 'assets/title-clouds.png', parish: 'assets/title-parish.png', land: 'assets/title-land.png', shore: 'assets/title-shore.png', postcards: 'assets/postcards.png',
   };
   const img = {}, table = {}, great = {};
   const list = (into, ...sheets) => { for (const sheet of sheets) for (const [name, s] of Object.entries(GT.spriteTable[sheet])) { s.sheet = sheet; into[name] = s; } };
-  list(table, 'main', 'walkers', 'frozen');
-  list(great, 'boss', 'patience');
+  list(table, 'main', 'walkers', 'frozen', 'promenade');
+  list(great, 'boss', 'patience', 'lamplighter');
 
   // Everything on a sheet of walkers, in one flat colour. Made the first time it is wanted.
   const TINTS = { white: '#fff6da', gold: '#ffdf86', ember: '#ff8e3e', frost: '#8fe6cc', violet: '#a98be8', storm: '#d2f0ff', char: '#0c0a12', blood: '#e8604f' };
-  const tints = { main: {}, walkers: {}, frozen: {} };
+  const tints = { main: {}, walkers: {}, frozen: {}, promenade: {} };
   function tinted(sheet, colour) {
     if (tints[sheet][colour]) return tints[sheet][colour];
     const c = document.createElement('canvas'), image = img[sheet];
@@ -32,7 +32,7 @@
 
   // The same, stained through: one picture to draw instead of two.
   const STAINS = { burnt: ['char', 0.3], chilled: ['frost', 0.24] };
-  const coats = { main: {}, walkers: {}, frozen: {} };
+  const coats = { main: {}, walkers: {}, frozen: {}, promenade: {} };
   function stained(sheet, name) {
     if (coats[sheet][name]) return coats[sheet][name];
     const c = document.createElement('canvas'), image = img[sheet], [colour, strength] = STAINS[name];

@@ -24,6 +24,11 @@
     harpooner: ['#d8c9a8', '#8f7c60', '#564a3e', '#2b2a2e'], narwhal: ['#d2dadc', '#8d9ca6', '#566572', '#2d3a47'], breath: ['#ffffff', '#cfeef0', '#8cc8d2', '#4a8798'],
     flenser: ['#dfe9ea', '#8a9aa6', '#4c5a6c', '#74303c'], whitebear: ['#ffffff', '#e6e3d2', '#b9b59e', '#7a786a'], figurehead: ['#ffe58a', '#d8a24a', '#8a5a3a', '#48302a'], unicorn: ['#ffeaa8', '#d9b45a', '#8a949c', '#3a4650'],
     patience: ['#e4e8e2', '#a5afb2', '#6c7882', '#39434e'],
+    stroller: ['#cdb9a5', '#9c7a88', '#5c4a5e', '#2b2434'], moth: ['#f6ead0', '#cdb394', '#8f7a70', '#5a4a4e'], machine: ['#e4d8b8', '#a33a40', '#66483a', '#2f2a30'], photographer: ['#e0c48c', '#a87f4e', '#6a4a34', '#30242a'],
+    rider: ['#e0ece8', '#9fb0b4', '#7c566e', '#38303c'], balloon: ['#ffd0a8', '#f79c79', '#dd6655', '#7f2c36'],
+    apprentice: ['#ead9b4', '#b08a5c', '#6d4a3c', '#33262c'], omnibus: ['#ffe58a', '#c2853a', '#6a2c3c', '#2b1c2e'], clairvoyant: ['#ffe58a', '#a585e0', '#5c3c94', '#2b1c4c'], galloper: ['#fff4bf', '#e6c06a', '#b0a08e', '#5a4c4c'],
+    lamplighter: ['#fff4bf', '#c2853a', '#5a5464', '#26222e'],
+    paper: ['#efe6cc', '#c2b294', '#8a7c68', '#544a44'],
     wood: ['#c9a468', '#a07848', '#785235', '#31201c'], sand: ['#8a8874', '#63645a', '#4b524c', '#31393b'], sea: ['#eefbee', '#a9d6c4', '#5fa198', '#2f7076'], ash: ['#6f6a66', '#4a474a', '#2f2d33', '#1c1b21'],
     spark: ['#ffffff', '#fff4bf', '#fbdb74', '#e6a934'], fire: ['#fff4bf', '#fbd36c', '#ef9440', '#c4502a', '#7a2a1e'], storm: ['#ffffff', '#d6f3ff', '#8fd0f0', '#3f7fa8'], steel: ['#ffffff', '#dce8df', '#a0b4b5', '#6c818a'],
     brine: ['#dcffe0', '#83e6b8', '#3cb592', '#1c7a6c'], ice: ['#ffffff', '#d2f0f0', '#8cc4d0', '#46788c'], violet: ['#ffffff', '#dcc8ff', '#a585e0', '#7350b0'], ink: ['#7350b0', '#4a3079', '#2b1c4c', '#160f2a'], soul: ['#f2fff2', '#c8f5dc', '#83cfb4', '#3f8f84'],
@@ -32,7 +37,7 @@
   };
   for (const k of Object.keys(RAMPS)) RAMPS[k] = Uint32Array.from(RAMPS[k], (h) => pack(h));
   // What flies up off the ground. Whatever that is, it goes by the name of sand.
-  const GRIT = { sand: RAMPS.sand, snow: Uint32Array.from(['#ffffff', '#d5e6e8', '#93b0bb', '#5a7888'], (h) => pack(h)) };
+  const GRIT = { sand: RAMPS.sand, snow: Uint32Array.from(['#ffffff', '#d5e6e8', '#93b0bb', '#5a7888'], (h) => pack(h)), grime: Uint32Array.from(['#a89a82', '#7a6c5e', '#4c4248', '#2c2832'], (h) => pack(h)) };
 
   const wild = (v) => (Math.random() - 0.5) * 2 * v;
 
@@ -49,7 +54,7 @@
       this.clear();
     }
     // Another night, perhaps somewhere else.
-    stand(land, grit) { this.land = land; RAMPS.sand = GRIT[grit]; this.haze.dye(GT.Z.dust, GT.DUST[grit]); }
+    stand(land, grit) { this.land = land; RAMPS.sand = GRIT[grit]; this.haze.dye(GT.Z.dust, GT.DUST[grit]); this.haze.dye(GT.Z.murk, GT.MURK[grit]); }
     clear() {
       this.live = 0; // how many of the bits are in use
       this.tally = 7; // plain numbers that may still appear in this frame

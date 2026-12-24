@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Gravetide</title>
-<meta name="claude:search" content="Gravetide, a pixel-art survival game for one player. A lamp-keeper holds the shore through five rising tides while weapons fight on their own, level up and change into stronger forms. Dark coastal fantasy: a drowned parish and a walking bell tower, whaling ships frozen into the sea and a dead whale beneath the ice. Four difficulties and an endless mode.">
+<meta name="claude:search" content="Gravetide, a pixel-art survival game for one player. A lamp-keeper holds the shore through five rising tides while weapons fight on their own, level up and change into stronger forms. Dark coastal fantasy: a drowned parish and a walking bell tower, whaling ships frozen into the sea and a dead whale beneath the ice, a promenade of dead gas lamps and a lamplighter on stilts. Four difficulties and an endless mode.">
 <meta name="description" content="Hold the shore until morning. A pixel-art survival game that runs in the browser.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#050b10">
@@ -29,14 +29,18 @@
 <script src="js/data/places.js"></script>
 <script src="js/data/parish.js"></script>
 <script src="js/data/hulks.js"></script>
+<script src="js/data/mile.js"></script>
 <script src="js/sim/terrain.js"></script>
 <script src="js/sim/ice.js"></script>
+<script src="js/sim/street.js"></script>
 <script src="js/sim/grid.js"></script>
 <script src="js/sim/keeper.js"></script>
 <script src="js/sim/foes.js"></script>
 <script src="js/sim/frozen.js"></script>
+<script src="js/sim/promenade.js"></script>
 <script src="js/sim/boss.js"></script>
 <script src="js/sim/patience.js"></script>
+<script src="js/sim/lamplighter.js"></script>
 <script src="js/sim/arsenal.js"></script>
 <script src="js/sim/upgrades.js"></script>
 <script src="js/sim/director.js"></script>
@@ -49,6 +53,7 @@
 <script src="js/render/easel.js"></script>
 <script src="js/render/ground.js"></script>
 <script src="js/render/floe.js"></script>
+<script src="js/render/cobbles.js"></script>
 <script src="js/render/traces.js"></script>
 <script src="js/render/floor.js"></script>
 <script src="js/render/waves.js"></script>
@@ -67,12 +72,15 @@
 <script src="js/render/crew.js"></script>
 <script src="js/render/frozen.js"></script>
 <script src="js/render/patience.js"></script>
+<script src="js/render/promenade.js"></script>
+<script src="js/render/lamplighter.js"></script>
 <script src="js/render/belfry.js"></script>
 <script src="js/render/view.js"></script>
 <script src="js/render/title.js"></script>
 <script src="js/audio/synth.js"></script>
 <script src="js/audio/music.js"></script>
 <script src="js/audio/hulks.js"></script>
+<script src="js/audio/mile.js"></script>
 <script src="js/audio/mixer.js"></script>
 <script src="js/ui/dom.js"></script>
 <script src="js/ui/postcards.js"></script>

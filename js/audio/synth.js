@@ -163,19 +163,21 @@
     silence: [5, 0.7, (c, o) => { collapse(c, o); MORNING.forEach(([f, to], i) => tone(c, o, { type: 'sawtooth', f, to, slide: 2.4, at: 0.5 + i * 0.07, a: 0.7, d: 3, g: 0.08, lp: 2200, lpTo: 260 })); }],
   };
 
-  // Renders a recipe to a buffer and evens out its peak.
+  // Renders a recipe to a buffer, evens out its peak and cuts off what cannot be heard at the end of it.
   async function render(seconds, channels, make) {
     const rate = 44100, c = new OfflineAudioContext(channels, Math.ceil(seconds * rate), rate);
     make(c, c.destination);
-    const b = await c.startRendering();
-    let top = 0;
-    for (let ch = 0; ch < channels; ch++) { const d = b.getChannelData(ch); for (let i = 0; i < d.length; i++) { const v = Math.abs(d[i]); if (v > top) top = v; } }
-    if (top > 0) for (let ch = 0; ch < channels; ch++) {
-      const d = b.getChannelData(ch), k = 0.9 / top, tail = Math.min(d.length, 900);
-      for (let i = 0; i < d.length; i++) d[i] *= k;
-      for (let i = 0; i < tail; i++) d[d.length - 1 - i] *= i / tail; // no click where it is cut off
-    }
-    return b;
+    const b = await c.startRendering(), ears = Array.from({ length: channels }, (_, ch) => b.getChannelData(ch));
+    let top = 0, end = 0;
+    for (const d of ears) for (let i = 0; i < d.length; i++) { const v = Math.abs(d[i]); if (v > top) top = v; }
+    if (!top) return b;
+    for (const d of ears) for (let i = d.length - 1; i > end; i--) if (Math.abs(d[i]) > top * 0.0006) { end = i; break; }
+    const tail = 900, length = Math.min(b.length, end + tail), out = c.createBuffer(channels, length, rate);
+    ears.forEach((d, ch) => {
+      const to = out.getChannelData(ch), k = 0.9 / top;
+      for (let i = 0; i < length; i++) to[i] = d[i] * k * Math.min(1, (length - 1 - i) / tail); // no click where it is cut off
+    });
+    return out;
   }
 
   R.ring = [R.sing[0], R.sing[1] * 2, R.sing[2], R.sing[3]]; // a great many of them at once

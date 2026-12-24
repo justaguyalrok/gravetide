@@ -121,7 +121,7 @@
       for (let i = 0; i <= n; i++) {
         const a = h.a + (i / n - 0.5) * 2 * h.half, x = h.x + cos(a) * h.r * 0.86, y = h.y + sin(a) * h.r * 0.86, b = a - (2 * h.half) / n, wet = fx.wet(x, y);
         fx.burst(wet ? 'sea' : 'sand', x, y, 2, 100, { z: 2 }, a + (h.hand || 0) * 1.2, 0.5);
-        if (wet) fx.traces.dip(x, y, 5, 260); else if (i) fx.traces.gouge(h.x + cos(b) * h.r * 0.86, h.y + sin(b) * h.r * 0.86, x, y, 2, 23);
+        if (wet) { if (i & 1) fx.traces.dip(x, y, 3, 90); } else if (i) fx.traces.gouge(h.x + cos(b) * h.r * 0.86, h.y + sin(b) * h.r * 0.86, x, y, 2, 23);
       }
     },
     charge(v, ev) {

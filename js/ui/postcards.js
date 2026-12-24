@@ -40,7 +40,8 @@
     g.globalCompositeOperation = 'lighter'; g.globalAlpha = k; g.drawImage(glows.get(r), Math.round(x - r), Math.round(y - r)); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
   }
 
-  // behind: between the far side of the painting and the near; before: over all of it. t: seconds, k: how much it is in hand
+  // behind: between the far side of the painting and the near; before: over all of it. t: seconds, k: how much it is in hand,
+  // c: what the painter has noted down, held: for how many seconds it has been in hand
   const LIVE = {
     parish: {
       behind(g, t, k, c) {
@@ -74,6 +75,36 @@
     },
   };
 
+  const BULBS = ['#fff4bf', '#f0a0a8', '#9fe0cc', '#fff4bf', '#c9b0f0'];
+  LIVE.mile = {
+    behind(g, t, k, c) { // the fog goes by, and is in no hurry
+      for (let i = 0; i < 24; i++) {
+        const y = 12 + hash(i, 21) * 46, w = 8 + hash(i, 22) * 26, x = ((hash(i, 23) * (W + 60) + t * (1.2 + hash(i, 24) * 2.6)) % (W + 60)) - 40, near = 1 - Math.min(1, Math.hypot(x + w / 2 - c.him[0], y - c.him[1]) / 70);
+        g.globalAlpha = 0.12 + near * 0.2; g.fillStyle = near > 0.4 ? '#bd8c4a' : '#51312d';
+        dot(g, x, y, Math.round(w)); if (i & 1) dot(g, x + w * 0.2, y + 1, Math.round(w * 0.5));
+      }
+      g.globalAlpha = 1;
+    },
+    before(g, t, k, c, held) {
+      const [hx, hy] = c.him, on = (i) => held > 0.3 + i * 0.2, beat = Math.floor(t * 9);
+      glow(g, hx, hy, 24 + (beat % 3), 0.62); glow(g, hx, hy + 1, 9, 0.5 + 0.4 * hash(beat, 31));
+      // Somebody is still up, on the second floor, and walks about
+      const [x0, y0, x1, y1] = c.open, by = x0 - 3 + ((t * 1.7) % 46);
+      g.fillStyle = '#d99a3e'; g.fillRect(x0, y0, x1 - x0 + 1, y1 - y0 + 1); g.fillStyle = '#ffe08a'; g.fillRect(x0 + 1, y0 + 1, x1 - x0 - 1, 3);
+      if (by < x1) { g.fillStyle = '#3a1f1c'; g.fillRect(Math.max(x0, Math.round(by)), y0 + 4, Math.min(3, x1 + 1 - Math.round(by)), y1 - y0 - 3); }
+      // One lamp after another, for as long as it is this place that is looked at
+      c.lamps.forEach(([x, y, w, foot], i) => {
+        if (!on(i)) return;
+        glow(g, x, y, 5 + w * 8 + (hash(beat, i) > 0.7 ? 1 : 0), 1);
+        g.fillStyle = '#f7b64e'; g.fillRect(x - w, y - w, w * 2 + 1, w * 2 + 1); g.fillStyle = '#fffbe0'; g.fillRect(x - (w >> 1), y - w + (beat & 1), (w >> 1) * 2 + 1, w * 2);
+        for (let j = 0; j < 3 + w * 3; j++) { const far = hash(j, i, 33), low = foot + 1 + far * (4 + w * 7); g.fillStyle = far < 0.5 ? '#ffd98a' : '#a86a34'; if (hash(j, Math.floor(t * 3 + far * 5), 34) > 0.3) dot(g, x + (hash(j, i, 35) - 0.5) * 3 * w - w * 0.5, low, 1 + Math.floor(hash(j, i, 36) * w * 1.6)); } // and again in the wet
+      });
+      for (const [i, [x, y, from]] of c.string.entries()) if (on(from + 1)) { g.fillStyle = BULBS[i % 5]; g.globalAlpha = hash(i, Math.floor(t * 2 + i * 0.37), 37) > 0.12 ? 1 : 0.4; dot(g, x, y + 1); }
+      g.globalAlpha = 1;
+      if (on(0)) for (let i = 0; i < 4; i++) { const [x, y] = c.lamps[0], a = t * (1.6 + i * 0.5) + i * 2, r = 6 + i * 2 + Math.sin(t * 2.1 + i) * 2; g.fillStyle = Math.sin(t * 17 + i) > 0 ? '#f0e0bf' : '#9c8a88'; dot(g, x + Math.cos(a) * r, y + Math.sin(a * 1.3) * r * 0.6); } // moths
+    },
+  };
+
   class View {
     constructor(id, open) {
       this.id = id; this.open = open;
@@ -81,12 +112,14 @@
       this.el = h('div.view', this.canvas);
       this.g = this.canvas.getContext('2d');
       this.t = 40 + Math.random() * 60;
-      this.k = 0; // how much it is the one in hand
+      this.k = 0; // how much it is the one in hand, and
+      this.held = 0; // for how many seconds it has been
     }
     // still: for those who would rather that nothing moved
     step(dt, here, still) {
       if (!still) this.t += dt;
       this.k = still ? +here : clamp(this.k + (here ? dt * 5 : -dt * 4), 0, 1);
+      this.held = here ? (still ? 99 : this.held + dt) : 0;
       // Only as many of its pixels as there is room for, so that each stays exactly one pixel of the interface.
       const u = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--u')) || 1, w = Math.min(W, Math.ceil(this.el.clientWidth / u)), tall = Math.min(H, Math.ceil(this.el.clientHeight / u));
       if (!w || !tall) return;
@@ -96,12 +129,12 @@
     }
     draw(g, w, tall) {
       const c = T.views[this.id], live = LIVE[this.id], { t, k } = this, img = GT.sprites.img.postcards;
-      const left = clamp(c.mid - (w >> 1), 0, W - w), top = Math.floor((H - tall) * 0.62);
+      const left = clamp(c.mid - (w >> 1), 0, W - w), top = Math.floor((H - tall) * (c.sky || 0.62)); // sky: how much of what has to go goes at the top
       g.setTransform(1, 0, 0, 1, -left, -top);
       g.drawImage(img, 0, c.top, W, H, 0, 0, W, H);
       live.behind(g, t, k, c);
       g.drawImage(img, W, c.top, W, H, 0, 0, W, H);
-      live.before(g, t, k, c);
+      live.before(g, t, k, c, this.held);
       if (k < 1) { g.globalAlpha = (1 - k) * (this.open ? 0.42 : 0.74); g.fillStyle = '#050b10'; g.fillRect(0, 0, W, H); g.globalAlpha = 1; }
       if (k > 0) this.keeper(g, Math.min(c.x - left, w - 15), c.y - top, Math.ceil(k * 4) / 4);
     }

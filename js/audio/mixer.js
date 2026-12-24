@@ -114,7 +114,7 @@
     flarestep: (e, at, play) => play('flarestep'), levelup: (e, at, play) => play('levelup', { wet: 0.35, rate: 1 }),
     evolving: (e, at, play) => play('evolving', { wet: 0.5, rate: 1 }), evolved: (e, at, play) => play(e.a === 1 ? 'light' : 'deep', { wet: 0.6, rate: 1 }),
     sing: 'sing', hymn: 'hymn', hymnhit: 'sting', lunge: 'lunge', coil: (e, at, play) => play(kind('coil', e.a.def), at), aim: (e, at, play) => play(kind('aim', e.a.def), at), whistle: (e, at, play) => play('whistle', { wet: 0.4, rate: 1 }), stomp: 'stomp', escaped: 'escaped', spike: 'spike',
-    throw: (e, at, play) => play(e.a === 1 ? 'lance' : 'throw', at), swing: 'swing', mooring: 'mooring', ship: 'ship', lob: 'lob', sting: 'sting', dart: 'dart', undertow: 'undertow', maw: 'maw', saint: 'saint', peck: 'peck', hookburst: 'hookburst', splash: 'splash', wisp: 'dart',
+    throw: (e, at, play) => play(e.a === 1 ? 'lance' : 'throw', at), swing: (e, at, play) => play(e.a && e.a.def ? kind('swing', e.a.def) : 'swing', at), mooring: 'mooring', ship: 'ship', lob: 'lob', sting: 'sting', dart: 'dart', undertow: 'undertow', maw: 'maw', saint: 'saint', peck: 'peck', hookburst: 'hookburst', splash: 'splash', wisp: 'dart',
     bolt: (e, at, play) => play('bolt', Object.assign(at, { gain: (at.gain || 1) * (e.b === 2 ? 0.4 : 1) })), blast: (e, at, play) => play(e.b ? 'depth' : 'blast', at),
     ebb: (e, at, play) => { if (e.a < GT.night.BELL) play('ebb', { wet: 0.4, rate: 1 }); },
     arrive: (e, at, play) => { if (e.a.boss) play('toll', { wet: 0.8, rate: 1 }); else if (e.a.elite) play('horn', { wet: 0.5, rate: 1 }); else play('escaped', { rate: 1.3 }); }, ring: (e, at, play) => play('ring', { wet: 0.6 }),
@@ -201,9 +201,10 @@
     const p = PIECES[piece.name];
     if (piece.next < now) piece.next = now + 0.05; // the page was asleep
     while (piece.next < now + AHEAD) {
-      if (!p.once || piece.bar < p.once) p.bar(piece.bar, (n, m, at, len, g, pan) => GT.score.note(ctx, instruments.get(n), piece.bus, piece.echo, piece.next + at * p.eighth, m, len * p.eighth, g, pan), mood);
+      const eighth = GT.score.pace(p, mood);
+      if (!p.once || piece.bar < p.once) p.bar(piece.bar, (n, m, at, len, g, pan) => GT.score.note(ctx, instruments.get(n), piece.bus, piece.echo, piece.next + at * eighth, m, len * eighth, g, pan), mood);
       piece.bar++;
-      piece.next += p.eighth * (p.beats || 6);
+      piece.next += eighth * (p.beats || 6);
     }
   }
 

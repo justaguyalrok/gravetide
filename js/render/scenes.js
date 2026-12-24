@@ -8,14 +8,18 @@
 //   morning  its light: what the dark gives way to, how much every colour is lifted, the shafts of the sun, and a wash over it all
 //   glare    how much of a flash such ground can take, 1 being all of it
 //   tides    the weather of the five tides, and of the bell: see weather.js
+//   fog      the colour of its mist, if that is not the parish's
 //   brings   which of those comes with whoever leads
 //   stand    puts whatever stands in the view into the picture, by way of put(name, x, y, flip, seed, sunk, flat)
 //
-// and, for a place that has anything to say at those moments (the Winter Hulks: see frozen.js):
+// and, for a place that has anything to say at those moments (the Winter Hulks and the Unlit Mile: see frozen.js and promenade.js):
 //
 //   tick     sixty times a second
 //   before   the ground is about to be painted
 //   floor    it has been, and nobody stands on it yet
+//   light    what gives light there, beside the keeper and whatever has a light of its own
+//   shine    whatever is seen over the dark is about to be drawn
+//   halo     the air is alight about the keeper's lamp, and may be about others
 //   edge     everything has been drawn, and only the edges of the picture are left
 (function (GT) {
   'use strict';
@@ -114,7 +118,42 @@
     },
   };
 
-  GT.scenes = { parish, hulks };
+  // ------------------------------------------------------------- the Unlit Mile
+
+  const mile = {
+    grit: 'grime',
+    lamp: 'lamp',
+    fog: '#c79a66',
+    hours: [[0, [94, 82, 110]], [90, [86, 76, 106]], [240, [78, 68, 100]], [420, [70, 62, 96]], [560, [62, 56, 92]], [605, [68, 52, 90]], [2400, [68, 52, 90]]],
+    led: { stroller: [72, 62, 98], moth: [84, 74, 92], machine: [82, 56, 84], photographer: [74, 74, 108], rider: [62, 66, 100], balloon: [86, 60, 100] },
+    bell: [68, 52, 90],
+    morning: { sky: [255, 222, 190], lift: [116, 88, 62], shafts: [48, 30, 12], wash: [26, 13, 9] },
+    glare: 0.85,
+    // Amber fog, always, more or less of it: a still evening; a wind with paper in it; drizzle; thick fog; and fog again, over
+    // water in which something is alight. When the Lamplighter comes there is a wind to put out whatever he has missed.
+    tides: [
+      weather({ mist: 0.55, gleam: 0.16, patch: 0.3 }), weather({ mist: 0.42, wind: 0.85, gleam: 0.12, patch: 0.2 }), weather({ mist: 0.5, wind: 0.2, rain: 0.42, gleam: 0.2 }),
+      weather({ mist: 1, gleam: 0.3 }), weather({ mist: 0.8, wind: 0.3, rain: 0.2, gleam: 1 }), weather({ mist: 0.6, wind: 0.62, rain: 0.2, gleam: 0.7 }),
+    ],
+    brings: { stroller: 0, moth: 4, machine: 2, photographer: 3, rider: 1, balloon: 1 },
+
+    // The lamps, wherever the rules have them, and whatever else the town had put along its front.
+    stand(v, run, put) {
+      const S = GT.street, { land } = run, { W, H } = v.stage, { fittings } = GT.grounds.street;
+      const each = (x, y, side, above, below, fn) => { for (let py = y + Math.ceil((v.oy - above - y) / 1024) * 1024; py < v.oy + H + below; py += 1024) for (let px = x + Math.ceil((v.ox - side - x) / 1024) * 1024; px < v.ox + W + side; px += 1024) fn(px, py); };
+      const under = (x, y) => { const d = land.depth(x, y); return d > 0 ? Math.round(1 + d * 30) : 0; };
+      for (let i = 0; i < S.LAMPS; i++) each(S.x[i], S.y[i], 26, 6, 100, (x, y) => put((land.lit[i] > 0 ? 'prop.lit' : 'prop.lamp') + S.look[i], x, y, false, (i * 0.377) % 1, under(x, y)));
+      for (const f of fittings) each(f.x, f.y, 74, 6, 122, (x, y) => { const sunk = under(x, y); if (!f.flat || sunk === 0) put(f.name, x, y, f.s > 0.5, f.s, sunk, f.flat); });
+    },
+  };
+
+  GT.scenes = { parish, hulks, mile };
   // Things with a light of their own: how far above the foot of each it is, how far it reaches, and its colour.
-  GT.glims = { 'prop.candles': { up: 12, r: 52, half: 6, colour: 'candle' }, 'prop.lantern': { up: 23, r: 70, half: 7, colour: 'hearth' } };
+  GT.glims = { 'prop.candles': { up: 12, r: 52, half: 6, colour: 'candle' }, 'prop.lantern': { up: 23, r: 70, half: 7, colour: 'hearth' }, 'prop.automaton': { up: 24, r: 42, half: 5, colour: 'violet' } };
+  for (let i = 0; i < 3; i++) GT.glims['prop.lit' + i] = { up: 72, r: 60, half: 6, colour: 'mantle' };
+  // Things whose shadow is thinner than they are: half of how broad it is.
+  GT.girth = { 'prop.telescope': 4, 'prop.postbox': 6, 'prop.bandstand': 44, 'prop.kiosk': 20, 'prop.booth': 13 };
+  for (let i = 0; i < 3; i++) GT.girth['prop.lit' + i] = GT.girth['prop.lamp' + i] = 3;
+  // Things tall enough to walk behind: how far they reach to each side, and how high. They grow thin while the keeper is there.
+  GT.hides = { 'prop.bandstand': [66, 110], 'prop.kiosk': [26, 72], 'prop.booth': [18, 76] };
 })(window.GT = window.GT || {});

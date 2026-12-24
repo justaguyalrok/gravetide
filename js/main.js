@@ -105,9 +105,11 @@
 
   // The ground of each place, which is laid out behind the closed iris when somebody goes there for the first time.
   const laid = new Set();
+  const heights = (seed) => { if (!GT.terrain.height) GT.terrain.init(seed); }; // the street is made of the shore's, so there are only ever the one lot
   const LAY = {
-    shore(seed) { GT.terrain.init(seed); GT.grounds.shore.build(seed); },
+    shore(seed) { heights(seed); GT.grounds.shore.build(seed); },
     ice(seed) { GT.ice.init(seed); GT.grounds.ice.build(seed); GT.sprites.ready('frozen'); },
+    street(seed) { heights(seed); GT.grounds.street.build(seed); GT.sprites.ready('promenade'); },
   };
   function lay(land) {
     if (laid.has(land)) return;
@@ -265,7 +267,12 @@
     }
     if (e.repeat && (code === 'Enter' || code === 'Space')) { e.preventDefault(); return; }
     if (code === 'Enter' && held && held.type === 'checkbox') { e.preventDefault(); held.click(); return; }
-    if (code === 'Enter' && held && held.type === 'radio') { e.preventDefault(); move(shown, 0, 1); return; } // that is settled; on to the next question
+    if (code === 'Enter' && held && held.type === 'radio') { // that is settled; back to the card that was in hand
+      const row = shown.querySelector('.cards');
+      e.preventDefault();
+      if (row && row.last) row.last.focus({ preventScroll: true }); else move(shown, 0, 1);
+      return;
+    }
     if (run && run.offers) {
       const n = { Digit1: 0, Digit2: 1, Digit3: 2, Numpad1: 0, Numpad2: 1, Numpad3: 2 }[code], cards = shown.querySelectorAll('.card');
       if (n !== undefined && cards[n]) { cards[n].focus({ preventScroll: true }); cards[n].click(); }
@@ -301,6 +308,10 @@
     document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); sound.rest(document.hidden); });
   }
 
+  // For testers: every place is open, whatever they have done. The end after # will do as well, since a page that shows this one
+  // within itself may pass on nothing else of its address.
+  function tour() { GT.everywhere = /[?&]open\b/.test(location.search) || location.hash === '#open'; }
+
   async function start() {
     const wait = document.getElementById('wait');
     try {
@@ -313,7 +324,8 @@
       return;
     }
     GT.sound.prepare();
-    GT.everywhere = /[?&]open\b/.test(location.search); // for testers: every place, whatever they have done
+    tour();
+    window.addEventListener('hashchange', tour);
     lay('shore');
 
     stage = GT.stage;

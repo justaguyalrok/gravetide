@@ -7,7 +7,7 @@
 // company         how many of each with a name come together
 // temper          how many of its tempers the master has lost before it even arrives (of two)
 // rest            how long it waits between one attack and the next. How long it warns you never changes.
-// mend            what broth and a new level give back
+// mend            what broth and a new level give back, and how long the lamps of the Mile burn
 // worth           what their sea-glass is worth
 // redraws         how many times the cards can be drawn again
 // line            what it means, in a line. `back` takes its place once a morning has been seen on it,

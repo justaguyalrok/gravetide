@@ -254,6 +254,7 @@
   //   tick(v, run)              sixty times a second
   //   burst(v, f), drawFallen   its end, FALL seconds after the blow; the view forgets it after SETTLED
   //   stands(e)                 whether it is there to throw a shadow, half as wide as `half` and `tall` high
+  //   tiptoe                    that it sees to its own feet, in `under`: they are nowhere near the middle of it
   //   sign, high                the sign that points at it, and how far above its feet to aim it
   GT.masters = GT.masters || {};
   GT.masters.belfry = { sights: see, draw, beams, light, mirrored, under, tick, drawFallen, burst, FALL, SETTLED, stands: (e) => e.state !== 'dive', half: 46, tall: 120, sign: SIGN, high: 120 };

@@ -190,4 +190,114 @@ function hulks() {
   return { back, front, x: 152, y: 95, mid: 100, lantern: [Math.round(lx), Math.round(ly)] };
 }
 
-export const postcards = () => ({ parish: parish(), hulks: hulks() });
+// ------------------------------------------------------------- The Unlit Mile
+
+function mile() {
+  const back = new Sheet(), front = new Sheet(), LINE = 58, VX = 64, HIM = [54, 72], glowing = [HIM[0], HIM[1] - 43];
+  const mix = (sheet, art, k) => { for (let i = 0; i < art.rgba.length; i += 4) if (art.rgba[i + 3]) { const x = (i / 4) % W, y = Math.floor(i / 4 / W); sheet.set(x, y, over(sheet.get(x, y) || [0, 0, 0], [art.rgba[i], art.rgba[i + 1], art.rgba[i + 2]], k)); } };
+  // Fog, with one light in it
+  const AIR = ['#0a0610', '#120a16', '#1c101d', '#291824', '#3a2229', '#51312d', '#6f4732', '#93643b', '#bd8c4a', '#e2bd70'];
+  const fog = (x, y) => { const near = Math.max(0, 1 - Math.hypot(x - glowing[0], (y - glowing[1] - 8) * 1.1) / 84); return 0.06 + Math.pow(Math.min(1, y / LINE), 2.2) * 0.26 + Math.pow(near, 1.6) * 0.66 + (fbm(x / 34, y / 7.5, 141) - 0.5) * (0.22 + near * 0.3); };
+  back.fill(0, H, (x, y) => back.tone(x, y, AIR, clamp(fog(x, Math.min(y, LINE)), 0, 0.96)));
+
+  // The sea, on the other side of the rail: as flat and as black as a slate
+  const SEA = ['#08060d', '#0f0a14', '#19101c', '#291a24', '#46302d', '#7d5636', '#c99a55'];
+  back.fill(LINE, H, (x, y) => {
+    const d = y - LINE, rip = Math.sin(y * 2.3 + noise(x * 0.06, y * 0.4, 151) * 15), path = Math.max(0, 1 - Math.abs(x - glowing[0] + 20 + d * 0.7) / (12 + d * 0.9));
+    back.tone(x, y, SEA, clamp(0.46 - d * 0.018 + path * (rip > 0 ? 0.42 : 0.1) + (rip > 0.5 ? 0.09 : 0) + (noise(x * 0.05, y * 0.2, 152) - 0.5) * 0.14, 0, 0.99));
+  });
+  // The pier, as much of it as the winter left
+  const p = new Art(W, H), DUSK = ['#0c0711', '#160d18', '#241624', '#352130', '#4a3038'], dim = (k) => (x, y, u, v) => k - (v || 0) * 0.3;
+  p.poly([[0, 50], [37, 51.6], [37, 53.2], [0, 52.4]], DUSK, { z: 3, shade: dim(0.66) });
+  for (const [x, lean] of [[2, 0], [8, 0], [14, 0], [20, 0], [26, 0.6], [31, 1.4], [36, 4]]) { p.line(x, 52, x + lean, LINE + 1, DUSK, { z: 2, tone: 0.3 }); if (x < 30) p.line(x, LINE, x + 6, 53, DUSK, { z: 1, tone: 0.24 }); }
+  p.poly([[13, 51], [13, 43], [29, 43], [29, 51]], DUSK, { z: 4, shade: (x, y) => (x % 4 < 1.6 && y > 44 && y < 50 ? 0.05 : 0.5) }); // where they danced
+  p.poly([[11.4, 43.4], [14, 39.4], [28, 39.4], [30.6, 43.4]], DUSK, { z: 5, shade: dim(0.86) });
+  p.poly([[16, 39.6], [16.6, 36], [19, 33.4], [21, 32.6], [23, 33.4], [25.4, 36], [26, 39.6]], DUSK, { z: 5, shade: (x, y) => (x < 20 ? 0.86 : 0.6) - (y - 32) * 0.03 }); p.line(21, 33, 21, 28, DUSK, { z: 5, tone: 0.6 }); p.px(22, 28, '#4a3038'); p.px(23, 29, '#4a3038');
+  mix(back, p.finish({ outline: null, dither: 0.12 }), 0.86);
+
+  // Boarding houses, all along the landward side. Vacancies.
+  const HOUSE = ['#0c0711', '#150c18', '#201322', '#2e1c2c', '#402836', '#573a3f', '#755147'], open = [], foot = (x) => LINE + ((x - VX) / (W - VX)) * 23;
+  for (let x = VX + 7; x < W; x++) {
+    const s = (x - VX) / (W - VX), q = (1 / s - 1) / 0.62, id = Math.floor(q), u = q - id, low = foot(x), top = LINE - s * (84 + (hash(id, 1, 161) - 0.5) * 22), far = clamp((x - VX - 7) / 62, 0, 1);
+    const bay = u > 0.14 && u < 0.66, side = bay ? (u < 0.27 ? 0.12 : u > 0.53 ? -0.1 : 0.04) : -0.04; // each has a bay window, three storeys high
+    for (let y = Math.max(0, Math.floor(top - s * 5)); y < low; y++) {
+      const v = (low - y) / (low - top), storey = v * 4.3, f = storey - Math.floor(storey);
+      if (v > 1 && !(bay ? v < 1.05 : u > 0.8 && u < 0.94 && v < 1.09)) continue; // roofs, and chimneys
+      let t = 0.38 + side + (hash(id, 2, 161) - 0.5) * 0.12 - v * 0.05;
+      const pane = (bay ? (u > 0.17 && u < 0.25) || (u > 0.31 && u < 0.49) || (u > 0.55 && u < 0.63) : u > 0.72 && u < 0.88) && f > 0.26 && f < 0.8 && storey < 4 && storey > (bay ? 0 : 1);
+      if (f < 0.07 && s > 0.16) t += 0.16; else if (pane) t = 0.07 + (f > 0.68 ? 0.1 : 0);
+      if (!bay && u > 0.72 && u < 0.88 && storey < 0.86) t = 0.05; // a door
+      if (pane && id === 1 && Math.floor(storey) === 2 && u > 0.31 && u < 0.49) open.push([x, y]);
+      const c = HOUSE[clamp(Math.floor(clamp(t, 0, 0.99) * HOUSE.length + dith(x, y) * 0.7), 0, HOUSE.length - 1)], air = back.get(x, Math.min(y, LINE - 1));
+      back.set(x, y, over(y >= LINE ? AIR[3].match(/\w\w/g).map((h) => parseInt(h, 16)) : air, rgb(c), 0.3 + far * 0.66)); // the fog has eaten the far end of the street
+    }
+  }
+
+  // The promenade, flag after flag, and wet
+  const edge = (y) => VX - 9 - (y - LINE) * 2.05, FLAG = ['#0b0810', '#150e1a', '#211725', '#30222e', '#443137', '#5e4643', '#82634e', '#b08a5c'];
+  for (let y = LINE; y < H; y++) for (let x = Math.max(0, Math.round(edge(y))); x < W; x++) {
+    if (x > VX + 8 && y < foot(x) - 0.5) continue;
+    const d = y - LINE + 0.8, w = 1 / d, v = 190 * w, row = Math.floor(v), along = (x - VX) * w * 1.8 + 40 + (row & 1) * 0.5, slab = hash(Math.floor(along), row, 171);
+    const cross = d > 17 && v - row > 1 - 190 * w * w * 1.05, under = d > 20 && v - row < 1 - 190 * w * w * 1.05 && v - row > 1 - 190 * w * w * 2.1, joint = d > 5 && Math.abs(along - Math.round(along)) < w * 0.95;
+    const near = Math.max(0, 1 - Math.hypot(x - glowing[0] - d * 0.4, (y - LINE) * 1.3) / 92), pool = fbm(x * 0.03 + d * 0.004, d * 0.085, 172) + (d < 6 ? 0.1 : 0), rip = Math.sin(y * 2.4 + noise(x * 0.08, y * 0.5, 173) * 12);
+    const path = Math.max(0, 1 - Math.abs(x - HIM[0] - (noise(y * 0.6, 2, 174) - 0.5) * 5) / (3.5 + d * 0.24));
+    let t = 0.3 + (slab - 0.5) * 0.17 + near * 0.34 - (d / 46) * 0.04;
+    if (cross || joint) t -= 0.17; else if (under) t += 0.09;
+    const wet = pool > 0.53, seen = back.get(clamp(Math.round(x + rip * (0.4 + d * 0.03)), 0, W - 1), Math.max(0, Math.round(LINE - 1 - d * 1.15)));
+    const c = FLAG[clamp(Math.floor(clamp(t + (wet ? 0 : path * 0.16), 0, 0.99) * FLAG.length + dith(x, y) * 0.7), 0, FLAG.length - 1)];
+    front.set(x, y, over(rgb(c), path > 0.3 && wet && rip > -0.3 ? rgb(rip > 0.5 ? '#e2bd70' : '#93643b') : seen, wet ? 0.74 : 0.14)); // standing water, and what is upside down in it
+  }
+  const a = new Art(W, H);
+  // The kerb in front of the houses
+  for (let x = VX + 10; x < W; x++) { const y = Math.round(foot(x)); front.set(x, y, over(rgb('#5e4643'), rgb('#211725'), clamp((x - VX) / 110, 0, 0.8))); }
+  // The rail, and beyond it a drop
+  for (let y = LINE + 1; y < H; y++) { const x = Math.round(edge(y)); for (let i = 0; i < 1 + (y - LINE) / 9; i++) front.set(x + i, y, i ? '#4a3438' : '#8f6b52'); }
+  let last = null;
+  for (const z of [14, 9.6, 6.8, 4.9, 3.6, 2.65, 1.98, 1.5, 1.14]) {
+    const y = LINE + 50 / z, x = edge(y) + 1, h = 27 / z, r = clamp(1.5 / z, 0.55, 1.3), far = clamp(z / 12, 0, 1) * 0.2;
+    if (z > 2.4) a.line(x, y, x, y - h, R.post, { z: 60 / z, tone: 0.34 - far }); else a.limb(x, y, r, x, y - h, r, R.post, { z: 60 / z, tone: -0.12 - far });
+    if (z < 5) a.ball(x, y - h - r, r * 1.5, r * 1.5, R.post, { z: 60 / z + 1, tone: 0.02 });
+    if (last) for (const k of [0.94, 0.5]) a.line(last[0], last[1] - last[2] * k, x, y - h * k, R.post, { z: 60 / z - 1, tone: k > 0.9 ? 0.4 : 0.22 });
+    last = [x, y, h];
+  }
+
+  // Gas lamps, every one of them out
+  const lamps = [], post = (z) => {
+    const x = VX + 60 / z, y = LINE + 42 / z, s = 1 / z, h = 76 * s, X = Math.round(x), Y = Math.round(y), top = Math.round(y - h), far = -clamp(z / 16, 0, 0.3), deep = 70 * s;
+    if (s < 0.17) { a.line(X, Y, X, top + 1, R.post, { z: deep, tone: 0.24 }); a.px(X, top, '#2e1c2c'); lamps.push([X, top, 1, Y]); return; }
+    if (s < 0.6) { a.line(X, Y, X, top + 9 * s, R.post, { z: deep, tone: 0.42 + far }); if (s > 0.35) a.line(X + 1, Y, X + 1, Y - 11 * s, R.post, { z: deep, tone: 0.3 + far }); a.line(X - 1, Y, X + 1, Y, R.post, { z: deep, tone: 0.4 + far }); }
+    else { a.limb(X, y, 2.6 * s, X, y - 12 * s, 1.9 * s, R.post, { z: deep, tone: far }); a.limb(X, y - 12 * s, 1.3 * s, X, top + 9 * s, 0.95 * s, R.post, { z: deep + 1, tone: far + 0.04 }); a.ball(X, y - 13 * s, 2.6 * s, 1.5 * s, R.post, { z: deep + 2, tone: far }); a.ball(X, y - 1.4 * s, 4.4 * s, 2 * s, R.post, { z: deep + 2, tone: far - 0.04 }); }
+    if (s > 0.3) a.line(X - 6 * s, top + 13 * s, X + 6 * s, top + 13 * s, R.post, { z: deep + 2, tone: 0.42 + far }); // for the ladder
+    const w = Math.max(1, 5.4 * s), tall = Math.max(2, 11 * s);
+    a.poly([[X - w, top], [X + w, top], [X + w * 0.56, top + tall], [X - w * 0.56, top + tall]], R.soot, { z: deep + 3, shade: (px, py, u, v) => 0.3 + far * 0.3 + (u > 0.24 && u < 0.4 ? 0.3 : 0) });
+    a.poly([[X - w * 1.24, top], [X - w * 0.5, top - 4 * s], [X + w * 0.5, top - 4 * s], [X + w * 1.24, top]], R.post, { z: deep + 4, shade: (px, py, u) => 0.62 + far - u * 0.4 });
+    if (s > 0.3) a.limb(X, top - 4 * s, 0.9 * s, X, top - 7.5 * s, 0.6 * s, R.post, { z: deep + 4, tone: 0.1 + far });
+    lamps.push([X, Math.round(top + tall * 0.5), Math.max(1, Math.round(w * 0.55)), Y]);
+  };
+  for (const z of [1, 1.5, 2.2, 3.3, 5, 7.8]) post(z);
+  // What used to be hung between them, all summer long: strings of coloured lights
+  const string = [];
+  for (let i = 0; i + 1 < lamps.length; i++) {
+    const [x0, y0] = lamps[i], [x1, y1] = lamps[i + 1], sag = (x0 - x1) * 0.2, many = Math.round((x0 - x1) / 3), at = (t) => [Math.round(lerp(x0, x1, t)), Math.round(lerp(y0 - 4 / (i + 1), y1 - 4 / (i + 2), t) + sag * 4 * t * (1 - t))];
+    for (let j = 0; j <= 24; j++) a.px(...at(j / 24), '#1f2a2c');
+    for (let j = 1; j < many; j++) string.push([...at(j / many), i]);
+  }
+  front.lay(a.finish({ outline: null, dither: 0.12 }));
+
+  // He, on his round
+  const n = new Art(W, H), [hx, hy] = HIM, INK = ['#0a0610', '#140b16', '#20131f', '#32202a', '#4a2f33', '#6f4a3c'], RED = ['#7a2f30', '#a8493c', '#d0705a'];
+  n.line(hx - 1, hy - 24, hx - 5, hy, INK, { z: 1, tone: 0.72 }); n.line(hx, hy - 24, hx - 4, hy, INK, { z: 1, tone: 0.4 }); n.line(hx + 2, hy - 24, hx + 5, hy - 2, INK, { z: 1, tone: 0.5 }); n.line(hx - 4, hy - 10, hx + 3, hy - 11, INK, { z: 1, tone: 0.3 });
+  n.poly([[hx - 4, hy - 38], [hx + 4.4, hy - 38], [hx + 7.4, hy - 20], [hx + 4.6, hy - 22.6], [hx + 2.6, hy - 19.4], [hx, hy - 22.4], [hx - 2.8, hy - 19], [hx - 4.4, hy - 22], [hx - 7, hy - 19]], INK, { z: 3, shade: (x, y, u, v) => 0.52 - Math.abs(u - 0.46) * 0.5 - v * 0.2 });
+  n.limb(hx + 3.4, hy - 35, 1.3, hx + 7.6, hy - 31, 1.1, INK, { z: 4, tone: 0.02 }); n.limb(hx + 7.6, hy - 31, 1, hx + 10, hy - 34, 0.9, INK, { z: 4, tone: 0.04 }); n.limb(hx - 3.6, hy - 35, 1.3, hx - 6.4, hy - 26, 1, INK, { z: 4, tone: -0.04 });
+  n.line(hx + 10, hy + 1, hx + 10, hy - 54, INK, { z: 5, tone: 0.9 }); for (const [x, y] of [[11, 55], [12, 55], [13, 54], [13, 53], [12, 52]]) n.px(hx + x, hy - y, '#8f6b52');
+  const lit = ['#7a4a26', '#e6a934', '#ffe58a', '#fffbe0'];
+  n.poly([[hx - 4.6, hy - 48], [hx + 4.8, hy - 48], [hx + 3, hy - 39], [hx - 2.8, hy - 39]], lit, { z: 6, shade: (x, y, u, v) => 0.94 - Math.abs(u - 0.5) * 1.1 - Math.abs(v - 0.5) * 0.3 });
+  n.line(hx - 4, hy - 38.6, hx + 4, hy - 38.6, RED, { z: 7, tone: 0.6 }); n.line(hx - 3, hy - 37.6, hx + 3, hy - 37.6, RED, { z: 7, tone: 0.2 });
+  for (let i = 0; i < 8; i++) { const y = Math.round(hy - 38 + Math.sin(i * 0.9) * 1.1 - i * 0.24); n.px(hx - 4 - i, y, i & 1 ? '#a8493c' : '#d0705a'); if (i < 6) n.px(hx - 4 - i, y + 1, '#7a2f30'); } // his scarf
+  n.poly([[hx - 6.4, hy - 49.6], [hx + 6.8, hy - 49.6], [hx + 6.8, hy - 48], [hx - 6.4, hy - 48]], INK, { z: 8, shade: 0.34 }); n.poly([[hx - 3.4, hy - 56], [hx + 3.8, hy - 56], [hx + 4, hy - 49], [hx - 3.2, hy - 49]], INK, { z: 7, shade: (x, y, u) => 0.5 - u * 0.3 }); n.line(hx - 3, hy - 51, hx + 3, hy - 51, RED, { z: 9, tone: 0.1 });
+  front.lay(n.finish({ outline: null, dither: 0.1 }));
+  const xs = open.map((o) => o[0]), ys = open.map((o) => o[1]);
+  return { back, front, x: 156, y: 98, mid: 104, sky: 0.3, him: [hx, hy - 43], lamps, string, open: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] };
+}
+
+export const postcards = () => ({ parish: parish(), hulks: hulks(), mile: mile() });

@@ -77,6 +77,7 @@
   //   heat(x, y, r, by) something burns on it
   //   sung(x, y, r, s)  a sound that breaks ice has spread from r to s
   //   steer(e, vx, vy, dt)   may change the way somebody is about to walk
+  //   morning(dt)       if it has any: what still goes on in the last moments of a night that has been won
   GT.lands = {
     // The parish: a sea that climbs and falls, and quickens whoever stands in it.
     shore: (run) => ({ step() {}, blow() {}, smash() {}, trample() {}, heat() {}, sung() {}, steer() {}, peril: () => 0, lesson: () => null, firm: () => null, depth: (x, y) => terrain.depth(x, y, run.tide.level) }),

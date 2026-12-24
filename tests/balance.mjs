@@ -1,7 +1,7 @@
 // Lets the automated player keep a number of nights and reports how they went:
 // how far it got, what killed it, and what each weapon was worth.
 //
-//   node tests/balance.mjs [nights=28] [skill 0..1 =1] [first seed=1] [endless] [parish or hulks] [easy, medium, hard or impossible]
+//   node tests/balance.mjs [nights=28] [skill 0..1 =1] [first seed=1] [endless] [parish, hulks or mile] [easy, medium, hard or impossible]
 //
 // Runs one process per core; on four, 28 nights take about half a minute, and a dozen endless ones a minute.
 import { fork } from 'node:child_process';

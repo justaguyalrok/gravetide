@@ -45,6 +45,7 @@
   // A note leaves the singer's mouth and has come down to the keeper's height a moment later.
   const aloft = (h) => 8 + max(0, h.by.eyes * 0.9 - 8) * Math.pow(max(0, 1 - h.t / 0.32), 2);
 
+  const TONES = { sea: GT.walls.SEA, glare: GT.walls.GLARE }; // whatever does not sound like a bell
   const threats = {
     hymn: {
       tick(v, h) { if (v.near(h.x, h.y, 10)) { const up = aloft(h); v.fx.glow.stroke(h.px, h.py - up, h.x, h.y - up, 2, 2.4, 70, 104, G.coral); } },
@@ -55,7 +56,7 @@
     // The sound of a bell, a wave, or the earth thrown up by a great foot
     ring: {
       wall(sheet, v, h, time) {
-        if (h.gaps) GT.walls.sound(sheet, h.x, h.y, h.r, h.gaps, h.gapW, h.r > h.max * 0.86, GT.walls.TAIL, time, v.ox, v.oy, 1, h.look === 'sea' ? GT.walls.SEA : undefined);
+        if (h.gaps) GT.walls.sound(sheet, h.x, h.y, h.r, h.gaps, h.gapW, h.r > h.max * 0.86, GT.walls.TAIL, time, v.ox, v.oy, 1, TONES[h.look]);
         else GT.walls.quake(sheet, h.x, h.y, h.r, h.r / h.max, (x, y) => v.fx.wet(x, y), time, v.ox, v.oy);
       },
     },
