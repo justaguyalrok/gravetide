@@ -182,6 +182,39 @@ test('the figurehead fires a broadside with a gap in it', () => {
   assert.ok(unhurt(run));
 });
 
+// Several figureheads about her for a while, on ice that holds: who fired when, and how often one did while a shot of another's was still on its way to her
+function broadsides(places, seconds) {
+  const run = quiet(-1), k = run.keeper, all = places.map(([x, y]) => send(run, 'figurehead', x, y)), fired = all.map(() => []), shots = new Map();
+  let crossed = 0;
+  until(run, seconds, (events) => {
+    k.hp = k.maxHp;
+    for (const { a } of events.filter(({ type }) => type === 'broadside')) {
+      fired[all.indexOf(a)].push(run.time);
+      for (const [h, by] of shots) if (by !== a && run.hostile.includes(h) && (k.x - h.x) * h.vx + (k.y - h.y) * h.vy > 0) { crossed++; break; }
+      for (const h of run.hostile) if (h.kind === 'shard' && !shots.has(h)) shots.set(h, a);
+    }
+  });
+  return { fired, crossed };
+}
+
+test('one figurehead alone never waits longer than it takes her to load', () => {
+  const [times] = broadsides([[120, 0]], 40).fired, starts = times.filter((t, i) => !i || t - times[i - 1] > 1);
+  assert.ok(starts.length >= 11 && starts.every((t, i) => !i || t - starts[i - 1] < 3.3), `${starts.map((t) => t.toFixed(1))}`);
+});
+
+test('two figureheads fire in turn, so that there is always a way through', () => {
+  const { fired, crossed } = broadsides([[120, 0], [-120, 20]], 60);
+  assert.equal(crossed, 0, 'one of them fired while the other’s broadside was still on its way');
+  assert.ok(fired.every((times) => times.length >= 8), `and each has her turn: ${fired.map((times) => times.length)}`);
+});
+
+test('the more figureheads there are, the sooner the next one fires, and nobody is left out', () => {
+  const { fired } = broadsides([[120, 0], [-120, 20], [10, 110], [0, -110]], 40), all = fired.flat().sort((a, b) => a - b);
+  assert.ok(fired.every((times) => times.length >= 5), `${fired.map((times) => times.length)}`);
+  assert.ok(all.length > broadsides([[120, 0], [-120, 20]], 40).fired.flat().length * 1.5, 'four are worse than two');
+  assert.ok(all.every((t, i) => !i || t - all[i - 1] > 0.5), 'but never two of them at once');
+});
+
 // ------------------------------------------------------------- The Patience
 
 const { makeBot, pickCard } = await import('./bot.mjs');

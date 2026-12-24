@@ -96,7 +96,8 @@
       if (e.t > 2.1 && d < 240) { become(e, 'coil'); run.emit('coil', e.x, e.y, e); }
     },
 
-    // The figurehead: fires a ship's broadside of ice, all abreast, with one port that stayed shut.
+    // The figurehead: fires a ship's broadside of ice, all abreast, with one port that stayed shut. Where there are several they fire
+    // in turn, whoever has waited longest first: with a second row across the first there would be no way through.
     broadside(run, e, dt, dx, dy, d, v) {
       const { rng } = run;
       e.t += dt;
@@ -114,10 +115,18 @@
         return;
       }
       hover(e, dx, dy, d, v, e.def.range);
-      if (e.t > 1.8 && d < e.def.range * 1.6) { become(e, 'cast'); e.fired = 0; run.emit('sing', e.x, e.y, e); }
+      if (inReach(e, d) && run.time >= (run.guns || 0)) {
+        const all = run.foes.filter((o) => o.def === e.def), { keeper: k } = run;
+        if (!all.some((o) => o.t > e.t && o.state === 'move' && inReach(o, Math.hypot(k.x - o.x, k.y - o.y)))) {
+          run.guns = run.time + clamp(6 / all.length, 1.6, 3); // which is never any longer than one alone takes to load
+          become(e, 'cast'); e.fired = 0; run.emit('sing', e.x, e.y, e);
+        }
+      }
       if (e.cool <= 0) { e.cool = 11; for (let i = 0; i < 4; i++) { const a = (i / 4) * TAU + 0.8; run.spawn('breath', e.x + Math.cos(a) * 30, e.y + Math.sin(a) * 22); } }
     },
   });
+
+  const inReach = (e, d) => e.t > 1.8 && d < e.def.range * 1.6; // a figurehead, loaded and near enough
 
   const REACH = 80, HALF = 1.15; // of the flenser's knife
   function cut(run, e, a, wait) {
