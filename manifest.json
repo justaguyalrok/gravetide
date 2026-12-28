@@ -1,0 +1,25 @@
+{
+  "name": "Gravetide",
+  "short_name": "Gravetide",
+  "description": "Hold the shore until morning. A pixel-art survival game.",
+  "lang": "en",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
+  "background_color": "#050b10",
+  "theme_color": "#050b10",
+  "categories": ["games"],
+  "icons": [
+    { "src": "assets/app-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "assets/app-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "assets/app-mask-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "screenshots": [
+    { "src": "docs/phone-title.webp", "sizes": "824x1784", "type": "image/webp", "form_factor": "narrow", "label": "The main menu, dressed for Christmas" },
+    { "src": "docs/phone-parish.webp", "sizes": "824x1784", "type": "image/webp", "form_factor": "narrow", "label": "A night in the Drowned Parish" },
+    { "src": "docs/phone-hulks.webp", "sizes": "824x1784", "type": "image/webp", "form_factor": "narrow", "label": "A night among the Winter Hulks" },
+    { "src": "docs/phone-mile.webp", "sizes": "824x1784", "type": "image/webp", "form_factor": "narrow", "label": "A night on the Unlit Mile" },
+    { "src": "docs/phone-cards.webp", "sizes": "824x1784", "type": "image/webp", "form_factor": "narrow", "label": "Three cards to choose from at every level" }
+  ]
+}
