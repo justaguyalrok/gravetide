@@ -1,6 +1,6 @@
 # Gravetide
 
-Hold the shore until morning. A pixel-art survival game for the browser, for one or for two.
+Hold the shore until morning. A pixel-art survival game for the browser, for one, or for up to four together.
 
 **[Play Gravetide](https://justaguyalrok.github.io/gravetide/)**
 
